@@ -106,7 +106,7 @@ button svg {
   display: grid;
   flex: 1;
   grid-template-columns: repeat(3, 1fr);
-  align-content: start;
+  align-content: safe center;
   gap: 10px;
   width: 100%;
   max-width: 760px;
@@ -194,6 +194,7 @@ button svg {
 .ring {
   position: absolute;
   inset: 0;
+  visibility: hidden;
   transform: rotate(-90deg);
 }
 
@@ -201,8 +202,12 @@ button svg {
   fill: none;
   stroke: #e53935;
   stroke-width: 6;
-  stroke-dasharray: 100;
+  stroke-dasharray: 100 200;
   stroke-dashoffset: 100;
+}
+
+.holding .ring {
+  visibility: visible;
 }
 
 .holding .ring circle {

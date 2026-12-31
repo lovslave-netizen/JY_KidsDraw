@@ -13,7 +13,7 @@ export const icons = {
   ),
   soundOn: svg('<path fill="#fff" d="M10 25h10l14-12v38L20 39H10z"/><path d="M43 24c5 5 5 11 0 16M50 16c10 10 10 22 0 32"/>'),
   soundOff: svg('<path fill="#fff" d="M10 25h10l14-12v38L20 39H10z"/><path d="m44 25 14 14M58 25 44 39"/>'),
-  home: svg('<path fill="#fff" d="M8 32 32 10l24 22M14 28v26h36V28"/><path fill="#FB8C00" d="M26 54V38h12v16z"/>'),
+  home: svg('<path fill="#fff" d="M14 54V27L8 32 32 10l24 22-6-5v27z"/><path fill="#FB8C00" d="M26 54V38h12v16z"/>'),
   restart: svg('<path fill="#fff" d="M17 9h22l9 9v37H17z"/><path d="M39 9v9h9"/><path d="M41 38a9 9 0 1 1-3-7m1-6v7h-7"/>'),
   eraser: svg('<path fill="#F8BBD0" d="M36 10 54 28 34 48H20L10 38z"/><path fill="#fff" d="m22 24 18 18-6 6H20L10 38z"/><path d="M20 56h34"/>'),
   blank: svg('<path fill="#fff" d="M12 8h40v48H12z"/><path d="M20 40c5-16 9 6 13-5s7-4 11-9" stroke="#1E88E5" stroke-width="5"/>'),

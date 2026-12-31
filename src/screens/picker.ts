@@ -2,6 +2,7 @@ import { icons, thumbnail } from '../icons'
 import { pictures } from '../pictures'
 import { BLANK_ID } from '../session'
 import type { Mode, Settings } from '../settings'
+import { onTap } from '../tap'
 
 const TINTS: Record<string, [string, string]> = {
   bird: ['#90CAF9', '#FFE082'],
@@ -45,9 +46,7 @@ export function showPicker(root: HTMLElement, { settings, onPick, onChange }: De
     refresh()
   }
 
-  screen.addEventListener('click', (e) => {
-    const button = (e.target as Element).closest('button')
-    if (!button) return
+  onTap(screen, (button) => {
     if (button.dataset.pick) onPick(button.dataset.pick)
     else if (button.dataset.mode) change({ mode: button.dataset.mode as Mode })
     else change({ sound: !current.sound })

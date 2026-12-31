@@ -7,6 +7,7 @@ import { SinglePointer } from '../pointer'
 import { BLANK_ID, type Session } from '../session'
 import type { Mode } from '../settings'
 import type { Sound } from '../sound'
+import { onTap } from '../tap'
 import { advanceTrace } from '../trace'
 
 const COLORS: [string, string][] = [
@@ -33,6 +34,7 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
   const pictureId = picture?.id ?? BLANK_ID
   const strokes = picture ? strokePaths(picture) : []
   const details = picture ? picture.details.map((s) => ({ points: smooth(s.points, s.closed), closed: s.closed })) : []
+  const openDetails = details.filter((d) => !d.closed).map((d) => d.points)
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
 
   const screen = document.createElement('main')
@@ -68,24 +70,20 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
 
   const tracing = () => guided && !drawing.trace.done
 
-  function strokeLine(points: Point[], width: number, color: string): void {
+  /** 여러 선을 한 번에 그어 흐리게 그려도 겹친 곳이 진해지지 않는다. */
+  function strokeLines(lines: Point[][], width: number, color: string): void {
     view.lineWidth = width
     view.strokeStyle = color
     view.beginPath()
-    addPath(view, points)
+    lines.forEach((points) => addPath(view, points))
     view.stroke()
   }
 
-  function drawDetails(): void {
+  function fillDetails(): void {
     view.fillStyle = INK
-    for (const d of details) {
-      if (!d.closed) strokeLine(d.points, 14, INK)
-      else {
-        view.beginPath()
-        addPath(view, d.points)
-        view.fill()
-      }
-    }
+    view.beginPath()
+    details.filter((d) => d.closed).forEach((d) => addPath(view, d.points))
+    view.fill()
   }
 
   function render(now: number): void {
@@ -99,22 +97,22 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
 
     if (!guided) {
       view.globalAlpha = 0.25
-      strokes.forEach((s) => strokeLine(s, 14, INK))
-      drawDetails()
+      strokeLines([...strokes, ...openDetails], 14, INK)
+      fillDetails()
       view.globalAlpha = 1
       return
     }
 
     const { stroke, index, done } = drawing.trace
-    strokes.slice(0, done ? strokes.length : stroke).forEach((s) => strokeLine(s, 16, INK))
-    drawDetails()
+    strokeLines([...strokes.slice(0, done ? strokes.length : stroke), ...openDetails], 16, INK)
+    fillDetails()
     if (done) return
 
     const path = strokes[stroke]
     view.setLineDash([0.1, 32])
-    strokeLine(path.slice(index), 15, '#8FA3A8')
+    strokeLines([path.slice(index)], 15, '#8FA3A8')
     view.setLineDash([])
-    if (index > 0) strokeLine(path.slice(0, index + 1), 20, INK)
+    if (index > 0) strokeLines([path.slice(0, index + 1)], 20, INK)
     const pulse = calm ? 0.5 : (Math.sin(now / 200) + 1) / 2
     view.fillStyle = '#43A047'
     view.globalAlpha = 0.3
@@ -242,9 +240,7 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
     if (!e.repeat && (e.key === 'Enter' || e.key === ' ')) press()
   })
 
-  screen.addEventListener('click', (e) => {
-    const button = (e.target as Element).closest('button')
-    if (!button) return
+  onTap(screen, (button) => {
     if ('home' in button.dataset) return onHome()
     if ('eraser' in button.dataset) tool = { kind: 'eraser' }
     else if (button.dataset.color) tool = { kind: 'color', color: button.dataset.color }

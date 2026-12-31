@@ -5,6 +5,7 @@ import { showPicker } from './screens/picker'
 import { BLANK_ID, Session } from './session'
 import { loadSettings, saveSettings } from './settings'
 import { Sound } from './sound'
+import { onTap } from './tap'
 
 const root = document.getElementById('app')!
 const session = new Session()
@@ -40,9 +41,9 @@ addEventListener('popstate', (e) => show(e.state?.draw ?? null))
 history.replaceState(null, '')
 
 for (const type of ['pointerdown', 'pointerup', 'click']) document.addEventListener(type, () => sound.unlock(), true)
-document.addEventListener('click', (e) => {
-  if ((e.target as Element).closest('button:not([data-restart])')) sound.play('tap')
-}, true)
+onTap(document, (button) => {
+  if (!('restart' in button.dataset)) sound.play('tap')
+})
 for (const type of ['contextmenu', 'gesturestart', 'dblclick']) document.addEventListener(type, (e) => e.preventDefault())
 
 show(null)
