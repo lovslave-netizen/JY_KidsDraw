@@ -43,7 +43,8 @@ export function advanceTrace(
   }
 
   if (index === state.index) return state
-  const finishMargin = Math.min(tolerance * 0.4, remaining(path, 0) * 0.2)
+  const total = remaining(path, 0)
+  const finishMargin = Math.min(tolerance * 0.45, total * 0.45)
   if (remaining(path, index) > finishMargin) return { ...state, index }
   if (state.stroke + 1 < strokes.length) return { stroke: state.stroke + 1, index: 0, done: false }
   return { stroke: state.stroke, index: path.length - 1, done: true }

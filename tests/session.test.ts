@@ -3,7 +3,7 @@ import type { PaintOp } from '../src/paint'
 import { Session } from '../src/session'
 import { startTrace } from '../src/trace'
 
-const op: PaintOp = { tool: { kind: 'eraser' }, regionId: null, points: [[1, 1]] }
+const op: PaintOp = { tool: { kind: 'eraser' }, regionId: null, width: 72, points: [[1, 1]] }
 
 test('그리던 그림이 방식별로 따로 남는다', () => {
   const s = new Session()

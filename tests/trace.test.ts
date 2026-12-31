@@ -55,6 +55,16 @@ test('짧은 선도 시작점만 건드려서는 끝나지 않는다', () => {
   expect(advanceTrace(touched, [short], [10, 0], [40, 0], 34).done).toBe(true)
 })
 
+test('짧은 선을 10px 비껴 끝까지 그어도 완료된다', () => {
+  const short: Point[] = [[40, 0], [30, 0], [20, 0], [10, 0], [0, 0]]
+  expect(advanceTrace(startTrace(), [short], [50, -10], [10, -10], 34).done).toBe(true)
+  const diag = smooth([[376, 335], [366, 339], [356, 344], [346, 348]], false)
+  const shifted = diag.map(([x, y]) => [x + 10, y - 10] as const)
+  let s = startTrace()
+  for (let i = 1; i < shifted.length; i++) s = advanceTrace(s, [diag], shifted[i - 1], shifted[i], 36)
+  expect(s.done).toBe(true)
+})
+
 test('꺾인 모서리를 대충 가로질러 건너뛰지 않는다', () => {
   const corner: Point[] = [
     ...Array.from({ length: 11 }, (_, i) => [i * 10, 0] as const),

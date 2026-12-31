@@ -21,6 +21,9 @@ export const icons = {
 export const crayon = (color: string) =>
   `<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M25 6q7-6 14 0l5 15H20z" fill="${color}"/><path d="M16 21h32v43H16z" fill="${color}"/><path d="M16 29h32M16 36h32" stroke="#fff" stroke-opacity=".6" stroke-width="3"/></svg>`
 
+export const brushSize = (radius: number) =>
+  `<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="${radius}" fill="currentColor"/></svg>`
+
 /** 고르기 화면의 작은 그림. 연한 색을 깔고 그 위에 선 그림을 얹는다. */
 export function thumbnail(p: Picture, tint: string): string {
   const path = p.regions.flatMap((r) => r.rings).map((ring) => `M${ring.join('L')}Z`).join('')

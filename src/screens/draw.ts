@@ -1,14 +1,20 @@
 import type { Point } from '../geometry'
 import { Hold } from '../hold'
-import { crayon, icons } from '../icons'
-import { addPath, beginOp, drawOp, type PaintOp, type Tool } from '../paint'
+import { brushSize, crayon, icons } from '../icons'
+import { addPath, beginOp, drawOp, type BrushSize, type PaintOp, type Tool } from '../paint'
 import { strokePaths, type Picture } from '../pictures'
 import { SinglePointer } from '../pointer'
 import { BLANK_ID, type Session } from '../session'
 import type { Mode } from '../settings'
 import type { Sound } from '../sound'
 import { onTap } from '../tap'
-import { advanceTrace } from '../trace'
+import { advanceTrace, traceTolerance } from '../trace'
+
+const SIZES: [BrushSize, number, string][] = [
+  ['small', 7, '가늘게'],
+  ['medium', 13, '보통'],
+  ['large', 20, '굵게'],
+]
 
 const COLORS: [string, string][] = [
   ['#E53935', '빨강'],
@@ -41,11 +47,16 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
     <div class="tools">
       <button class="tool" data-home aria-label="그림 고르기">${icons.home}</button>
       <button class="tool" data-restart aria-label="처음부터, 길게 누르기">${icons.restart}<svg class="ring" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29" pathLength="100"/></svg></button>
-      <button class="tool paint-only" data-eraser aria-label="지우개">${icons.eraser}</button>
     </div>
     <div class="stage"><canvas class="paper" aria-label="종이"></canvas></div>
-    <div class="colors paint-only">
-      ${COLORS.map(([c, name]) => `<button class="crayon" data-color="${c}" aria-label="${name}">${crayon(c)}</button>`).join('')}
+    <div class="palette paint-only">
+      <div class="sizes">
+        ${SIZES.map(([s, r, name]) => `<button class="tool" data-size="${s}" aria-label="${name}">${brushSize(r)}</button>`).join('')}
+        <button class="tool" data-eraser aria-label="지우개">${icons.eraser}</button>
+      </div>
+      <div class="colors">
+        ${COLORS.map(([c, name]) => `<button class="crayon" data-color="${c}" aria-label="${name}">${crayon(c)}</button>`).join('')}
+      </div>
     </div>`
   const find = <T extends Element>(selector: string) => screen.querySelector<T>(selector)!
   const stage = find<HTMLElement>('.stage')
@@ -64,6 +75,7 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
   let drawing = session.get(pictureId, sessionMode)
   let lastColor: Tool = { kind: 'color', color: COLORS[0][0] }
   let tool: Tool = lastColor as Tool
+  let brush: BrushSize = 'medium'
   let pointer = new SinglePointer()
   let last: Point = [0, 0]
   let op: PaintOp | null = null
@@ -104,23 +116,23 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
 
     const { stroke, index, done } = drawing.trace
     drawSketch(done ? 1 : 0.18)
-    strokeLines(strokes.slice(0, done ? strokes.length : stroke), 14, INK)
+    strokeLines(strokes.slice(0, done ? strokes.length : stroke), 12, INK)
     if (done) return
 
     const path = strokes[stroke]
-    view.setLineDash([0.1, 32])
-    strokeLines([path.slice(index)], 17, '#5E8F96')
+    view.setLineDash([0.1, 24])
+    strokeLines([path.slice(index)], 12, '#5E8F96')
     view.setLineDash([])
-    if (index > 0) strokeLines([path.slice(0, index + 1)], 20, INK)
+    if (index > 0) strokeLines([path.slice(0, index + 1)], 14, INK)
     const pulse = calm ? 0.5 : (Math.sin(now / 200) + 1) / 2
     view.fillStyle = '#43A047'
     view.globalAlpha = 0.3
     view.beginPath()
-    view.arc(path[index][0], path[index][1], 40 + pulse * 24, 0, Math.PI * 2)
+    view.arc(path[index][0], path[index][1], 24 + pulse * 14, 0, Math.PI * 2)
     view.fill()
     view.globalAlpha = 1
     view.beginPath()
-    view.arc(path[index][0], path[index][1], 28, 0, Math.PI * 2)
+    view.arc(path[index][0], path[index][1], 18, 0, Math.PI * 2)
     view.fill()
     if (!calm) requestRender()
   }
@@ -132,6 +144,9 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
   function refreshButtons(): void {
     screen.classList.toggle('tracing', tracing() || celebrating)
     find('[data-eraser]').setAttribute('aria-pressed', String(tool.kind === 'eraser'))
+    for (const b of screen.querySelectorAll<HTMLElement>('[data-size]')) {
+      b.setAttribute('aria-pressed', String(brush === b.dataset.size))
+    }
     for (const b of screen.querySelectorAll<HTMLElement>('[data-color]')) {
       b.setAttribute('aria-pressed', String(tool.kind === 'color' && tool.color === b.dataset.color))
     }
@@ -155,7 +170,7 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
 
   function trace(to: Point): void {
     const before = drawing.trace
-    const tolerance = (Math.min(innerWidth, innerHeight) * 0.08 * 1000) / paper.clientWidth
+    const tolerance = traceTolerance(Math.min(innerWidth, innerHeight), paper.clientWidth)
     drawing.trace = advanceTrace(before, strokes, last, to, tolerance)
     if (drawing.trace.done) celebrate()
     else if (drawing.trace.stroke > before.stroke) sound.play('stroke')
@@ -163,7 +178,8 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
   }
 
   function startPaint(at: Point): void {
-    op = beginOp(tool, at, guided ? picture : null)
+    // 따라 그리기를 마친 뒤에도 칸 제한 없이 자유롭게 칠한다. 완성된 그림 선은 색칠 레이어 위에 그려져 덮이지 않는다.
+    op = beginOp(tool, at, null, brush)
     if (!op) return
     drawing.ops.push(op)
     drawOp(paint, op, picture)
@@ -247,6 +263,7 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
   onTap(screen, (button) => {
     if ('home' in button.dataset) return onHome()
     if ('eraser' in button.dataset) tool = { kind: 'eraser' }
+    else if (button.dataset.size) brush = button.dataset.size as BrushSize
     else if (button.dataset.color) tool = lastColor = { kind: 'color', color: button.dataset.color }
     refreshButtons()
   })

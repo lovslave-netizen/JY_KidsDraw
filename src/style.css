@@ -68,8 +68,10 @@ button svg {
   padding: 10px;
 }
 
-.tool[data-eraser][aria-pressed='true'] {
+.tool[data-eraser][aria-pressed='true'],
+.tool[data-size][aria-pressed='true'] {
   background: var(--sun);
+  box-shadow: 0 0 0 3px var(--ink);
 }
 
 /* 고르기 */
@@ -160,6 +162,21 @@ button svg {
   background: var(--paper);
 }
 
+.palette {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.sizes {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(4, 64px);
+  gap: 12px;
+}
+
 .colors {
   display: grid;
   flex: none;
@@ -244,6 +261,17 @@ button svg {
 
   .tools {
     flex-direction: column;
+  }
+
+  .palette {
+    flex-direction: row;
+    gap: 6px;
+  }
+
+  .sizes {
+    grid-template-columns: 64px;
+    grid-template-rows: repeat(4, 64px);
+    gap: 4px;
   }
 
   .colors {
