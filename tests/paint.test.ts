@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { beginOp, beginStamp, BRUSH_WIDTHS, drawOp, STAMP_SIZES, type PaintOp, type Tool } from '../src/paint'
+import { beginOp, beginStamp, BRUSH_WIDTHS, drawOp, STAMP_SIZES, trimOutsidePaint, type PaintOp, type Tool } from '../src/paint'
 import { pictures, regionAt } from '../src/pictures'
 
 const dog = pictures[0]
@@ -106,4 +106,12 @@ test('도장 스티커는 크기에 맞춰 찍히고 source-over로 그려진다
   expect(large.size).toBeGreaterThan(small.size)
   drawOp(ctx, small, null)
   expect(calls).toContain('fill:source-over')
+})
+
+test('trimOutsidePaint 는 destination-in 단일 패스로 그림 안쪽 칠만 남기고 바깥을 지운다', () => {
+  const { calls, ctx } = recorder()
+  trimOutsidePaint(ctx, dog)
+  expect(count(calls, 'fill:destination-in')).toBe(1)
+  expect(calls).not.toContain('stroke:destination-in')
+  expect(count(calls, 'save')).toBe(count(calls, 'restore'))
 })
