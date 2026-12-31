@@ -137,6 +137,7 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
   let celebrateTimer: ReturnType<typeof setTimeout> | undefined
   let saveTimer: ReturnType<typeof setTimeout> | undefined
   let saving = false
+  let disposed = false
   let frame = 0
 
   const tracing = () => guided && !drawing.trace.done
@@ -399,19 +400,22 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
   }
 
   async function saveImage(): Promise<void> {
-    if (saving) return
+    if (saving || disposed || !drawing.paintDone) return
     saving = true
+    let out: HTMLCanvasElement | null = null
     try {
-      const out = renderFinalCanvas(layer, sketch, LAYER_SIZE)
+      out = renderFinalCanvas(layer, sketch, LAYER_SIZE)
       const ok = await saveDrawingPng(out, `kidsdraw-${pictureId}-${Date.now()}.png`)
-      out.width = out.height = 0
-      if (ok) {
+      if (ok && !disposed && drawing.paintDone) {
         saveBtn.classList.add('saved')
         saveBtn.innerHTML = icons.check
         clearTimeout(saveTimer)
         saveTimer = setTimeout(clearSaveFeedback, SAVE_FEEDBACK_MS)
       }
+    } catch {
+      // 저장 실패는 조용히 무시하고 그리기를 유지한다
     } finally {
+      if (out) out.width = out.height = 0
       saving = false
     }
   }
@@ -464,6 +468,7 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
   fit()
 
   return () => {
+    disposed = true
     observer.disconnect()
     document.removeEventListener('visibilitychange', onHidden)
     cancelAnimationFrame(frame)

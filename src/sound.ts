@@ -19,7 +19,9 @@ export class Sound {
   private audio: AudioContext | null = null
   private buffers = new Map<string, Promise<AudioBuffer | null>>()
   private activeVoice: AudioBufferSourceNode | null = null
+  private activeClips = new Set<AudioBufferSourceNode>()
   private voiceToken = 0
+  private stopGen = 0
 
   constructor(
     private create: () => AudioContext = () => new AudioContext(),
@@ -47,14 +49,17 @@ export class Sound {
   }
 
   stopClip(): void {
+    this.stopGen++
     this.voiceToken++
-    if (!this.activeVoice) return
-    try {
-      this.activeVoice.stop()
-    } catch {
-      // 이미 멈춘 경우 무시
-    }
     this.activeVoice = null
+    for (const src of this.activeClips) {
+      try {
+        src.stop()
+      } catch {
+        // 이미 멈춘 경우 무시
+      }
+    }
+    this.activeClips.clear()
   }
 
   async playClip(url: string, opts?: { interrupt?: boolean }): Promise<void> {
@@ -63,31 +68,31 @@ export class Sound {
     const audio = this.audio
     if (!audio) return
     const interrupt = opts?.interrupt ?? false
+    const gen = this.stopGen
     const token = interrupt ? ++this.voiceToken : 0
-    if (interrupt) {
-      if (this.activeVoice) {
-        try {
-          this.activeVoice.stop()
-        } catch {
-          // 이미 멈춘 경우 무시
-        }
-        this.activeVoice = null
+    if (interrupt && this.activeVoice) {
+      try {
+        this.activeVoice.stop()
+      } catch {
+        // 이미 멈춘 경우 무시
       }
+      this.activeClips.delete(this.activeVoice)
+      this.activeVoice = null
     }
 
     const buffer = await this.decode(audio, url)
-    if (!buffer || !this.enabled || this.audio !== audio) return
+    if (!buffer || !this.enabled || this.audio !== audio || gen !== this.stopGen) return
     if (interrupt && token !== this.voiceToken) return
 
     try {
       const src = audio.createBufferSource()
       src.buffer = buffer
       src.connect(audio.destination)
-      if (interrupt) {
-        this.activeVoice = src
-        src.onended = () => {
-          if (this.activeVoice === src) this.activeVoice = null
-        }
+      this.activeClips.add(src)
+      if (interrupt) this.activeVoice = src
+      src.onended = () => {
+        this.activeClips.delete(src)
+        if (this.activeVoice === src) this.activeVoice = null
       }
       src.start()
     } catch {

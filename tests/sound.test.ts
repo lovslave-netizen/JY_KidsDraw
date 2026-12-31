@@ -108,3 +108,26 @@ test('소리가 꺼져 있거나 로드가 실패해도 안전하게 무시한�
   await s.playClip('./audio/color-red.mp3', { interrupt: true })
   expect(loader).toHaveBeenCalledTimes(1)
 })
+
+test('stopClip 은 재생 중이거나 로드 중인 환호음(interrupt: false)도 모두 멈춘다', async () => {
+  const audio = fakeAudio('running')
+  let resolvePending!: (buf: ArrayBuffer) => void
+  const loader = vi.fn((url: string) =>
+    url.includes('pending')
+      ? new Promise<ArrayBuffer>((r) => { resolvePending = r })
+      : Promise.resolve(new ArrayBuffer(12)),
+  )
+  const s = make(audio, loader)
+  s.unlock()
+
+  await s.playClip('./audio/yay.mp3', { interrupt: false })
+  expect(audio.sources).toHaveLength(1)
+  const pPending = s.playClip('./audio/pending.mp3', { interrupt: false })
+
+  s.stopClip()
+  expect(audio.sources[0].stop).toHaveBeenCalledTimes(1)
+
+  resolvePending(new ArrayBuffer(12))
+  await pPending
+  expect(audio.sources).toHaveLength(1)
+})

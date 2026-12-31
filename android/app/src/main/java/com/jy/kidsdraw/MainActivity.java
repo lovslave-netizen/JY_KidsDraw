@@ -138,9 +138,10 @@ public class MainActivity extends Activity {
             if (base64Png == null || base64Png.isEmpty()) return false;
             String safeName = (rawName == null ? "kidsdraw.png" : rawName).replaceAll("[^a-zA-Z0-9._-]", "_");
             if (!safeName.endsWith(".png")) safeName += ".png";
+            ContentResolver resolver = getContentResolver();
+            Uri uri = null;
             try {
                 byte[] bytes = Base64.decode(base64Png, Base64.DEFAULT);
-                ContentResolver resolver = getContentResolver();
                 ContentValues values = new ContentValues();
                 values.put(MediaStore.Images.Media.DISPLAY_NAME, safeName);
                 values.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
@@ -148,7 +149,7 @@ public class MainActivity extends Activity {
                     values.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/JY_KidsDraw");
                     values.put(MediaStore.Images.Media.IS_PENDING, 1);
                 }
-                Uri uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+                uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
                 if (uri == null) return false;
                 try (OutputStream out = resolver.openOutputStream(uri)) {
                     if (out == null) {
@@ -165,6 +166,13 @@ public class MainActivity extends Activity {
                 }
                 return true;
             } catch (Exception ignored) {
+                if (uri != null) {
+                    try {
+                        resolver.delete(uri, null, null);
+                    } catch (Exception ignored2) {
+                        // 정리 실패는 무시한다
+                    }
+                }
                 return false;
             }
         }
