@@ -1,5 +1,4 @@
 import type { Point } from '../geometry'
-import { Hold } from '../hold'
 import { brushSize, crayon, icons } from '../icons'
 import { addPath, beginOp, drawOp, type BrushSize, type PaintOp, type Tool } from '../paint'
 import { strokePaths, type Picture } from '../pictures'
@@ -27,7 +26,6 @@ const COLORS: [string, string][] = [
   ['#6D4C41', '갈색'],
 ]
 const LAYER_SIZE = 1600
-const HOLD_MS = 1000
 const CELEBRATE_MS = 1200
 const INK = '#37312B'
 
@@ -46,7 +44,7 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
   screen.innerHTML = `
     <div class="tools">
       <button class="tool" data-home aria-label="그림 고르기">${icons.home}</button>
-      <button class="tool" data-restart aria-label="처음부터, 길게 누르기">${icons.restart}<svg class="ring" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29" pathLength="100"/></svg></button>
+      <button class="tool" data-restart aria-label="처음부터">${icons.restart}</button>
     </div>
     <div class="stage"><canvas class="paper" aria-label="종이"></canvas></div>
     <div class="palette paint-only">
@@ -61,7 +59,6 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
   const find = <T extends Element>(selector: string) => screen.querySelector<T>(selector)!
   const stage = find<HTMLElement>('.stage')
   const paper = find<HTMLCanvasElement>('.paper')
-  const restart = find<HTMLButtonElement>('[data-restart]')
   const view = paper.getContext('2d')!
   const layer = document.createElement('canvas')
   layer.width = layer.height = LAYER_SIZE
@@ -72,7 +69,8 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
   sketch.onload = () => requestRender()
   if (picture) sketch.src = picture.image
 
-  let drawing = session.get(pictureId, sessionMode)
+  // 고르기 화면에서 그림을 다시 고르면 항상 깨끗하게 처음부터 시작한다.
+  let drawing = session.reset(pictureId, sessionMode)
   let lastColor: Tool = { kind: 'color', color: COLORS[0][0] }
   let tool: Tool = lastColor as Tool
   let brush: BrushSize = 'medium'
@@ -234,37 +232,22 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
     if (!document.hidden) return
     pointer = new SinglePointer()
     op = null
-    release()
   }
   document.addEventListener('visibilitychange', onHidden)
 
-  const hold = new Hold(HOLD_MS, () => {
-    release()
+  function resetDrawing(): void {
     stopCelebrating()
     op = null
     drawing = session.reset(pictureId, sessionMode)
     if (tool.kind === 'eraser') tool = lastColor
     paint.clearRect(0, 0, 1000, 1000)
-    sound.play('tap')
     refreshButtons()
     requestRender()
-  })
-  const press = () => {
-    restart.classList.add('holding')
-    hold.start()
   }
-  function release(): void {
-    restart.classList.remove('holding')
-    hold.cancel()
-  }
-  restart.addEventListener('pointerdown', press)
-  for (const type of ['pointerup', 'pointercancel', 'pointerleave', 'blur', 'keyup']) restart.addEventListener(type, release)
-  restart.addEventListener('keydown', (e) => {
-    if (!e.repeat && (e.key === 'Enter' || e.key === ' ')) press()
-  })
 
   onTap(screen, (button) => {
     if ('home' in button.dataset) return onHome()
+    if ('restart' in button.dataset) return resetDrawing()
     if ('eraser' in button.dataset) tool = { kind: 'eraser' }
     else if (button.dataset.size) brush = button.dataset.size as BrushSize
     else if (button.dataset.color) tool = lastColor = { kind: 'color', color: button.dataset.color }
@@ -290,7 +273,6 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
     document.removeEventListener('visibilitychange', onHidden)
     cancelAnimationFrame(frame)
     clearTimeout(celebrateTimer)
-    hold.cancel()
     layer.width = layer.height = 0 // 아이폰은 캔버스 메모리를 늦게 돌려준다
     screen.remove()
   }

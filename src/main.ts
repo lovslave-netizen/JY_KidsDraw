@@ -51,8 +51,8 @@ addEventListener('popstate', (e) => show(e.state?.draw ?? null))
 history.replaceState(null, '')
 
 for (const type of ['pointerdown', 'pointerup', 'click']) document.addEventListener(type, () => sound.unlock(), true)
-onTap(document, (button) => {
-  if (!('restart' in button.dataset)) sound.play('tap')
+onTap(document, () => {
+  sound.play('tap')
 })
 for (const type of ['contextmenu', 'gesturestart', 'dblclick']) document.addEventListener(type, (e) => e.preventDefault())
 
