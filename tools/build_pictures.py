@@ -24,8 +24,7 @@ MARGIN = 60
 LINE_WIDTH = 11      # 얇은 그림도 이 굵기로 맞춘다
 GAP = 26             # 이만큼 벌어진 선 틈은 막힌 것으로 본다
 MIN_REGION = 2600    # 이보다 작은 칸은 옆 칸에 합친다
-MAX_STROKES = 6
-MIN_STROKE = 230
+MIN_STROKE = 28      # 교차점 잔가지·노이즈만 빼고 눈에 보이는 모든 선을 포함한다
 EIGHT = np.ones((3, 3), int)
 
 
@@ -178,21 +177,58 @@ def length(p):
     return float(np.hypot(*np.diff(p, axis=0).T).sum()) if len(p) > 1 else 0.0
 
 
-def tidy(p):
+def tidy(p, keep_dir=False):
     closed = length(p) > 200 and np.hypot(*(p[0] - p[-1])) < 25
     mode = "wrap" if closed else "nearest"
-    s = ndi.gaussian_filter1d(p, 5, axis=0, mode=mode)
+    sigma = min(4.0, max(1.0, len(p) / 6.0))
+    s = ndi.gaussian_filter1d(p, sigma, axis=0, mode=mode)
     if closed:
         s = np.roll(s, -int(np.argmin(s[:, 1])), axis=0)
     else:
         s[0], s[-1] = p[0], p[-1]
-        if s[-1][1] < s[0][1]:
+        if not keep_dir and s[-1][1] < s[0][1]:
             s = s[::-1]
     walked = np.r_[0, np.cumsum(np.hypot(*np.diff(s, axis=0).T))]
-    n = max(4, int(walked[-1] / 22))
+    n = max(4, int(walked[-1] / 14))
     at = np.linspace(0, walked[-1], n, endpoint=not closed)
     pts = np.c_[np.interp(at, walked, s[:, 0]), np.interp(at, walked, s[:, 1])]
     return {"closed": bool(closed), "points": np.round(pts).astype(int).tolist()}
+
+
+def order_strokes(paths, from_outside):
+    """큰 바깥 윤곽선부터 시작해, 남은 선은 직전 획 끝점과 가까운 순으로 이어지게 정렬한다."""
+    if not paths:
+        return []
+
+    def is_outer(p):
+        on_edge = np.mean(from_outside[p[:, 1].astype(int), p[:, 0].astype(int)] < LINE_WIDTH)
+        return on_edge > 0.6 and length(p) >= 150
+
+    outer = sorted([p for p in paths if is_outer(p)], key=length, reverse=True)
+    rest = [p for p in paths if not is_outer(p)]
+    if not outer:
+        rest.sort(key=length, reverse=True)
+        outer = [rest.pop(0)]
+
+    ordered = [outer[0]]
+    pool = outer[1:] + rest
+    # 바깥 윤곽선을 먼저 다 그리고, 그다음 안쪽 선을 가까운 순으로 이어 간다.
+    for group in (outer[1:], rest):
+        rem = list(group)
+        while rem:
+            cur = ordered[-1][-1]
+            best_i, best_d, flip = 0, float("inf"), False
+            for idx, cand in enumerate(rem):
+                d0 = float(np.hypot(*(cand[0] - cur)))
+                d1 = float(np.hypot(*(cand[-1] - cur)))
+                if d0 < best_d:
+                    best_i, best_d, flip = idx, d0, False
+                if d1 < best_d:
+                    best_i, best_d, flip = idx, d1, True
+            nxt = rem.pop(best_i)
+            closed = length(nxt) > 200 and np.hypot(*(nxt[0] - nxt[-1])) < 25
+            ordered.append(nxt[::-1] if (flip and not closed) else nxt)
+    return ordered
 
 
 # ---------- 칸 ----------
@@ -262,14 +298,9 @@ def build(pid, name, folder, debug):
     regions = find_regions(dark, eyes, ends)
     from_outside = ndi.distance_transform_edt(regions > 0)
 
-    def appeal(p):
-        """크게 뻗은 바깥 윤곽일수록 먼저. 작고 꼬불꼬불한 선은 뒤로."""
-        on_edge = np.mean(from_outside[p[:, 1].astype(int), p[:, 0].astype(int)] < LINE_WIDTH)
-        return float(np.hypot(*np.ptp(p, axis=0))) * (1 if on_edge > 0.6 else 0.5)
-
-    long_enough = [p for p in raw if length(p) >= MIN_STROKE and np.hypot(*np.ptp(p, axis=0)) >= 180]
-    chosen = sorted(long_enough, key=appeal, reverse=True)[:MAX_STROKES]
-    strokes = [tidy(p) for p in chosen]
+    long_enough = [p for p in raw if length(p) >= MIN_STROKE]
+    chosen = order_strokes(long_enough, from_outside)
+    strokes = [tidy(p, keep_dir=(i > 0)) for i, p in enumerate(chosen)]
     ids = [i for i in np.unique(regions) if i > 0]
     data = {"id": pid, "name": name, "strokes": strokes,
             "regions": [{"id": f"r{k}", "rings": rings_of(regions == i)} for k, i in enumerate(ids)]}
@@ -282,7 +313,7 @@ def build(pid, name, folder, debug):
     target = ROOT / "src/pictures/lines"
     target.mkdir(parents=True, exist_ok=True)
     cv2.imencode(".png", rgba, [cv2.IMWRITE_PNG_COMPRESSION, 9])[1].tofile(target / f"{pid}.png")
-    print(f"{pid:10} 원래 굵기 {width:4.1f}  획 {len(strokes)}/{len(raw)} {[round(length(p)) for p in chosen]}  칸 {len(ids)}")
+    print(f"{pid:10} 원래 굵기 {width:4.1f}  획 {len(strokes)}/{len(raw)}  칸 {len(ids)}")
 
     if debug:
         rng = np.random.default_rng(3)
@@ -290,10 +321,12 @@ def build(pid, name, folder, debug):
         palette[0] = 255
         view = palette[regions] * (1 - alpha[..., None] * 0.55)
         view = np.ascontiguousarray(view.astype(np.uint8))
-        for s, c in zip(strokes, [(0, 0, 230), (230, 90, 0), (0, 140, 0), (200, 0, 200), (0, 130, 240), (110, 110, 0)]):
+        colors = [(0, 0, 230), (230, 90, 0), (0, 140, 0), (200, 0, 200), (0, 130, 240), (110, 110, 0)]
+        for idx, s in enumerate(strokes):
+            c = colors[idx % len(colors)]
             pts = np.array(s["points"], np.int32)
             cv2.polylines(view, [pts], s["closed"], c, 9, cv2.LINE_AA)
-            cv2.circle(view, tuple(int(v) for v in pts[0]), 19, c, -1)
+            cv2.circle(view, tuple(int(v) for v in pts[0]), 15, c, -1)
         return data, cv2.resize(view, (400, 400), interpolation=cv2.INTER_AREA)
     return data, None
 
