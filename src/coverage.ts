@@ -2,7 +2,7 @@ import { pointInPolygon, type Point } from './geometry'
 import { isStampOp, type PaintOp } from './paint'
 import type { Picture } from './pictures'
 
-export const PAINT_COMPLETE_RATIO = 0.95
+export const PAINT_COMPLETE_RATIO = 0.9
 
 const PAPER_SIZE = 1000
 

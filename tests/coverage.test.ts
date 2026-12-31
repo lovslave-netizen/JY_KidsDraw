@@ -33,24 +33,25 @@ test('그림 바깥만 칠하면 비율은 0이고 미완성이다', () => {
   expect(cov.done).toBe(false)
 })
 
-test('안쪽의 94%까지는 미완성이고, 95% 이상 채우면 완성된다', () => {
-  expect(PAINT_COMPLETE_RATIO).toBe(0.95)
+test('안쪽의 89%까지는 미완성이고, 90% 이상 채우면 완성된다', () => {
+  expect(PAINT_COMPLETE_RATIO).toBe(0.9)
   const cov = new PaintCoverage(boxPicture)
-  // y: 200..750 구간을 굵게 채워 약 91% 덮음
-  for (let y = 220; y <= 730; y += 30) {
+  // y: 220..700 구간을 채워 약 86% 덮음
+  for (let y = 220; y <= 700; y += 30) {
     cov.applySegment([200, y], [800, y], 25, false)
   }
-  expect(cov.ratio).toBeGreaterThan(0.85)
-  expect(cov.ratio).toBeLessThan(0.95)
+  expect(cov.ratio).toBeGreaterThan(0.8)
+  expect(cov.ratio).toBeLessThan(0.9)
   expect(cov.done).toBe(false)
 
-  // 나머지 아래 구간까지 칠해 95% 이상 달성
-  cov.applySegment([200, 770], [800, 770], 40, false)
-  expect(cov.ratio).toBeGreaterThanOrEqual(0.95)
+  // y: 725 까지 더 칠해 90% 이상 95% 미만 구간에서 완성되는지 확인
+  cov.applySegment([200, 725], [800, 725], 20, false)
+  expect(cov.ratio).toBeGreaterThanOrEqual(0.9)
+  expect(cov.ratio).toBeLessThan(0.95)
   expect(cov.done).toBe(true)
 })
 
-test('지우개로 지우면 채운 비율이 줄어들고, 다시 95% 넘겨야 완성된다', () => {
+test('지우개로 지우면 채운 비율이 줄어들고, 다시 90% 넘겨야 완성된다', () => {
   const cov = new PaintCoverage(boxPicture)
   for (let y = 220; y <= 780; y += 40) {
     cov.applySegment([200, y], [800, y], 35, false)

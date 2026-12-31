@@ -97,7 +97,7 @@ try {
   await tap('[data-eraser]'); await drag([[450, 500], [550, 500]])
   check('지우개로 도장 지움', (await pixel(500, 500)) === '255,255,255', await pixel(500, 500))
 
-  // 사자 그림을 바깥까지 삐져나가며 95% 이상 칠해 최종 완성 검증
+  // 사자 그림을 바깥까지 삐져나가며 90% 이상 칠해 최종 완성 검증
   await tap('[data-size=large]')
   await tap('.colors [data-color="#1E88E5"]')
   for (let y = 40; y <= 960; y += 55) {
@@ -105,7 +105,7 @@ try {
     if (await js(`document.querySelector('.draw').classList.contains('finished')`)) break
   }
   await sleep(400); await shot('8-final-finished')
-  check('색칠 95% 도달 시 최종 완성 상태 진입', await js(`document.querySelector('.draw').classList.contains('finished')`))
+  check('색칠 90% 도달 시 최종 완성 상태 진입', await js(`document.querySelector('.draw').classList.contains('finished')`))
   check('완성 시 바깥 삐져나온 칠 제거', (await pixel(30, 40)) === '255,255,255', await pixel(30, 40))
   check('완성 시 안쪽 칠은 그대로 유지', (await pixel(500, 500)) === '30,136,229', await pixel(500, 500))
   l = await layout(); check('최종 완성 바 배치 세로', !l.bad.length, JSON.stringify(l))
@@ -120,7 +120,7 @@ try {
 
   await tap('[data-home]'); await sleep(600)
 
-  // 막 그리기 모드에서도 그림 95% 색칠 시 최종 완성 + 바깥 정리 동작 확인
+  // 막 그리기 모드에서도 그림 90% 색칠 시 최종 완성 + 바깥 정리 동작 확인
   await tap('[data-mode=free]'); await sleep(200)
   await tap('[data-pick=apple]'); await sleep(300)
   await tap('[data-size=large]')
@@ -130,7 +130,7 @@ try {
     if (await js(`document.querySelector('.draw').classList.contains('finished')`)) break
   }
   await sleep(400); await shot('9-free-finished')
-  check('막 그리기 모드도 95% 색칠 시 최종 완성', await js(`document.querySelector('.draw').classList.contains('finished')`))
+  check('막 그리기 모드도 90% 색칠 시 최종 완성', await js(`document.querySelector('.draw').classList.contains('finished')`))
   check('막 그리기 완성 시 바깥 삐져나온 칠 제거', (await pixel(30, 40)) === '255,255,255', await pixel(30, 40))
   await tap('.finish-bar [data-home]'); await sleep(500)
   await tap('[data-mode=guided]'); await sleep(200)
