@@ -24,13 +24,14 @@ test('윤곽선에서 멀리 대충 그으면 아무 곳도 채워지지 않는�
   expect(advanceTrace(s0, square, [200, 0], [200, 100], 34)).toBe(s0)
 })
 
-test('전체의 90% 이상 채워지면 완성되고, 그 전에는 미완성이다', () => {
+test('전체의 95% 이상 채워지면 완성되고, 94%까지는 미완성이다', () => {
   const line: Point[] = Array.from({ length: 100 }, (_, i) => [i * 10, 0] as const)
-  const almost = advanceTrace(startTrace(line.length), line, [0, 0], [830, 0], 15)
-  expect(traceProgress(almost)).toBeLessThan(0.9)
+  const almost = advanceTrace(startTrace(line.length), line, [0, 0], [920, 0], 15)
+  expect(traceProgress(almost)).toBeGreaterThanOrEqual(0.9)
+  expect(traceProgress(almost)).toBeLessThan(0.95)
   expect(almost.done).toBe(false)
 
-  const done = advanceTrace(almost, line, [830, 0], [910, 0], 15)
+  const done = advanceTrace(almost, line, [920, 0], [950, 0], 15)
   expect(done.done).toBe(true)
   expect(done.covered.every(Boolean)).toBe(true)
 })
