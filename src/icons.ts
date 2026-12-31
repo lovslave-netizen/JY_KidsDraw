@@ -1,8 +1,7 @@
-import { smooth, type Point } from './geometry'
-import { strokePaths, type Picture } from './pictures'
+import type { Picture } from './pictures'
 
-const svg = (body: string, box = '0 0 64 64') =>
-  `<svg viewBox="${box}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`
+const svg = (body: string) =>
+  `<svg viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`
 
 export const icons = {
   free: svg(
@@ -22,12 +21,8 @@ export const icons = {
 export const crayon = (color: string) =>
   `<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M25 6q7-6 14 0l5 15H20z" fill="${color}"/><path d="M16 21h32v43H16z" fill="${color}"/><path d="M16 29h32M16 36h32" stroke="#fff" stroke-opacity=".6" stroke-width="3"/></svg>`
 
-const d = (points: Point[]) => 'M' + points.filter((_, i) => i % 3 === 0 || i === points.length - 1).map(([x, y]) => `${x | 0} ${y | 0}`).join('L')
-
-/** 고르기 화면의 작은 그림. */
-export function thumbnail(p: Picture, [main, accent]: [string, string]): string {
-  const fills = p.regions.map((r, i) => `<path d="${d(r.points)}Z" fill="${i % 2 ? main : accent}" stroke="none"/>`)
-  const lines = strokePaths(p).map((s) => `<path d="${d(s)}"/>`)
-  const details = p.details.map((s) => `<path d="${d(smooth(s.points, s.closed))}"${s.closed ? ' fill="currentColor"' : ''}/>`)
-  return svg([...fills, ...lines, ...details].join(''), '0 0 1000 1000').replace('stroke-width="4"', 'stroke-width="20"')
+/** 고르기 화면의 작은 그림. 연한 색을 깔고 그 위에 선 그림을 얹는다. */
+export function thumbnail(p: Picture, tint: string): string {
+  const path = p.regions.flatMap((r) => r.rings).map((ring) => `M${ring.join('L')}Z`).join('')
+  return `<svg viewBox="0 0 1000 1000" aria-hidden="true"><path d="${path}" fill="${tint}" stroke="${tint}" stroke-width="3" fill-rule="evenodd"/><image href="${p.image}" width="1000" height="1000"/></svg>`
 }

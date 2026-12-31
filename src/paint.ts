@@ -39,16 +39,9 @@ export function drawOp(ctx: CanvasRenderingContext2D, op: PaintOp, picture: Pict
 }
 
 function clipToRegion(ctx: CanvasRenderingContext2D, picture: Picture, regionId: string): void {
-  const at = picture.regions.findIndex((r) => r.id === regionId)
   ctx.beginPath()
-  addPath(ctx, picture.regions[at].points)
-  ctx.clip()
-  for (const above of picture.regions.slice(at + 1)) {
-    ctx.beginPath()
-    ctx.rect(0, 0, 1000, 1000)
-    addPath(ctx, above.points)
-    ctx.clip('evenodd')
-  }
+  for (const ring of picture.regions.find((r) => r.id === regionId)?.rings ?? []) addPath(ctx, ring)
+  ctx.clip('evenodd')
 }
 
 export function addPath(ctx: CanvasRenderingContext2D, points: Point[]): void {

@@ -4,15 +4,22 @@ import { BLANK_ID } from '../session'
 import type { Mode, Settings } from '../settings'
 import { onTap } from '../tap'
 
-const TINTS: Record<string, [string, string]> = {
-  bird: ['#90CAF9', '#FFE082'],
-  dog: ['#FFE0B2', '#D7A77A'],
-  cat: ['#FFCC80', '#FFB74D'],
-  fish: ['#FFAB91', '#FFD54F'],
-  rabbit: ['#F8BBD0', '#FFF3F6'],
-  butterfly: ['#CE93D8', '#F48FB1'],
-  turtle: ['#A5D6A7', '#66BB6A'],
-  chick: ['#FFF176', '#FFB74D'],
+const TINTS: Record<string, string> = {
+  dog: '#F3D3A9',
+  cat: '#FFCB8A',
+  elephant: '#C3D0DC',
+  lion: '#FFD666',
+  fish: '#FFB199',
+  whale: '#A9D3F5',
+  crab: '#FF9E8F',
+  shark: '#B4C8DA',
+  turtle: '#AEDB9F',
+  bird: '#9AD4F0',
+  chick: '#FFEE85',
+  duck: '#FFE070',
+  butterfly: '#E3BDF0',
+  bee: '#FFDD5C',
+  ladybug: '#FF9C94',
 }
 
 type Deps = { settings: Settings; onPick(id: string): void; onChange(s: Settings): void }

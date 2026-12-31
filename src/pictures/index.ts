@@ -1,24 +1,20 @@
 import { pointInPolygon, smooth, type Point } from '../geometry'
-import { bird } from './bird'
-import { butterfly } from './butterfly'
-import { cat } from './cat'
-import { chick } from './chick'
-import { dog } from './dog'
-import { fish } from './fish'
-import { rabbit } from './rabbit'
-import { turtle } from './turtle'
+import data from './data.json'
 import type { Picture, Region } from './types'
 
 export type { Picture, Region, Stroke } from './types'
 
-export const pictures: Picture[] = [bird, dog, cat, fish, rabbit, butterfly, turtle, chick]
+const images = import.meta.glob<string>('./lines/*.png', { eager: true, query: '?url', import: 'default' })
+
+/** 자료는 tools/build_pictures.py 가 sketches 폴더의 그림에서 만든다. */
+export const pictures: Picture[] = (data as unknown as Omit<Picture, 'image'>[]).map((p) => ({
+  ...p,
+  image: images[`./lines/${p.id}.png`],
+}))
 
 export const strokePaths = (p: Picture): Point[][] => p.strokes.map((s) => smooth(s.points, s.closed))
 
-/** 그 점에서 가장 위에 있는 칸. */
 export function regionAt(p: Picture, at: Point): Region | null {
-  for (let i = p.regions.length - 1; i >= 0; i--) {
-    if (pointInPolygon(at, p.regions[i].points)) return p.regions[i]
-  }
-  return null
+  const inside = (r: Region) => r.rings.filter((ring) => pointInPolygon(at, ring)).length % 2 === 1
+  return p.regions.find(inside) ?? null
 }

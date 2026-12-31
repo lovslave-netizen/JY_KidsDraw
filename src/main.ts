@@ -47,3 +47,13 @@ onTap(document, (button) => {
 for (const type of ['contextmenu', 'gesturestart', 'dblclick']) document.addEventListener(type, (e) => e.preventDefault())
 
 show(null)
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {})
+  // 이 버전에 필요한 파일을 모두 알려 주어 인터넷 없이도 열리게 한다.
+  navigator.serviceWorker.ready.then((ready) => {
+    const linked = [...document.querySelectorAll<HTMLElement>('script[src], link[href]')]
+    const files = linked.map((el) => (el as HTMLScriptElement).src || (el as HTMLLinkElement).href)
+    ready.active?.postMessage([...files, ...pictures.map((p) => new URL(p.image, location.href).href)])
+  })
+}

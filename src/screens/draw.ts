@@ -1,4 +1,4 @@
-import { smooth, type Point } from '../geometry'
+import type { Point } from '../geometry'
 import { Hold } from '../hold'
 import { crayon, icons } from '../icons'
 import { addPath, beginOp, drawOp, type PaintOp, type Tool } from '../paint'
@@ -33,8 +33,6 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
   const sessionMode: Mode = guided ? 'guided' : 'free'
   const pictureId = picture?.id ?? BLANK_ID
   const strokes = picture ? strokePaths(picture) : []
-  const details = picture ? picture.details.map((s) => ({ points: smooth(s.points, s.closed), closed: s.closed })) : []
-  const openDetails = details.filter((d) => !d.closed).map((d) => d.points)
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
 
   const screen = document.createElement('main')
@@ -59,6 +57,10 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
   const paint = layer.getContext('2d')!
   paint.scale(LAYER_SIZE / 1000, LAYER_SIZE / 1000)
 
+  const sketch = new Image()
+  sketch.onload = () => requestRender()
+  if (picture) sketch.src = picture.image
+
   let drawing = session.get(pictureId, sessionMode)
   let tool: Tool = { kind: 'color', color: COLORS[0][0] }
   let pointer = new SinglePointer()
@@ -70,7 +72,6 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
 
   const tracing = () => guided && !drawing.trace.done
 
-  /** 여러 선을 한 번에 그어 흐리게 그려도 겹친 곳이 진해지지 않는다. */
   function strokeLines(lines: Point[][], width: number, color: string): void {
     view.lineWidth = width
     view.strokeStyle = color
@@ -79,11 +80,11 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
     view.stroke()
   }
 
-  function fillDetails(): void {
-    view.fillStyle = INK
-    view.beginPath()
-    details.filter((d) => d.closed).forEach((d) => addPath(view, d.points))
-    view.fill()
+  function drawSketch(alpha: number): void {
+    if (!sketch.naturalWidth) return
+    view.globalAlpha = alpha
+    view.drawImage(sketch, 0, 0, 1000, 1000)
+    view.globalAlpha = 1
   }
 
   function render(now: number): void {
@@ -96,21 +97,18 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
     view.lineCap = view.lineJoin = 'round'
 
     if (!guided) {
-      view.globalAlpha = 0.25
-      strokeLines([...strokes, ...openDetails], 14, INK)
-      fillDetails()
-      view.globalAlpha = 1
+      drawSketch(0.25)
       return
     }
 
     const { stroke, index, done } = drawing.trace
-    strokeLines([...strokes.slice(0, done ? strokes.length : stroke), ...openDetails], 16, INK)
-    fillDetails()
+    drawSketch(done ? 1 : 0.18)
+    strokeLines(strokes.slice(0, done ? strokes.length : stroke), 14, INK)
     if (done) return
 
     const path = strokes[stroke]
     view.setLineDash([0.1, 32])
-    strokeLines([path.slice(index)], 15, '#8FA3A8')
+    strokeLines([path.slice(index)], 17, '#5E8F96')
     view.setLineDash([])
     if (index > 0) strokeLines([path.slice(0, index + 1)], 20, INK)
     const pulse = calm ? 0.5 : (Math.sin(now / 200) + 1) / 2

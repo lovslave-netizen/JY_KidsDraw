@@ -22,11 +22,11 @@ const size = (width, height) => cdp('Emulation.setDeviceMetricsOverride', { widt
 const shot = async (n) => writeFileSync(join(out, n + '.png'), Buffer.from((await cdp('Page.captureScreenshot')).result.data, 'base64'))
 const touch = (type, pts) => cdp('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], i) => ({ x, y, id: i })) })
 const center = (s) => js(`(()=>{const b=document.querySelector('${s}').getBoundingClientRect();return [b.x+b.width/2,b.y+b.height/2]})()`)
-const tap = async (s) => { const c = await center(s); await touch('touchStart', [c]); await touch('touchEnd', []); await sleep(150) }
+const tap = async (s) => { await js(`document.querySelector('${s}').scrollIntoView({block:'nearest'})`); await sleep(50); const c = await center(s); await touch('touchStart', [c]); await touch('touchEnd', []); await sleep(150) }
 const toScreen = async (pts) => { const b = await js(`(()=>{const b=document.querySelector('.paper').getBoundingClientRect();return [b.x,b.y,b.width]})()`); return pts.map(([x, y]) => [b[0] + (x / 1000) * b[2], b[1] + (y / 1000) * b[2]]) }
 const drag = async (pts) => { const s = await toScreen(pts); await touch('touchStart', [s[0]]); for (const p of s.slice(1)) await touch('touchMove', [p]); await touch('touchEnd', []); await sleep(60) }
 const pixel = (x, y) => js(`new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>{const c=document.querySelector('.paper');r([...c.getContext('2d').getImageData(${x}/1000*c.width,${y}/1000*c.height,1,1).data].slice(0,3).join())})))`)
-const layout = () => js(`(()=>{const bad=[];for(const b of document.querySelectorAll('button')){if(getComputedStyle(b).visibility==='hidden')continue;const r=b.getBoundingClientRect();if(!b.closest('.pictures')&&(r.left<0||r.top<0||r.right>innerWidth+.5||r.bottom>innerHeight+.5))bad.push('밖:'+b.ariaLabel);if(b.offsetWidth<64||b.offsetHeight<64)bad.push('작음:'+b.ariaLabel+b.offsetWidth+'x'+b.offsetHeight)}const p=document.querySelector('.paper');return {bad,paper:p&&p.clientWidth,win:[innerWidth,innerHeight],scroll:document.documentElement.scrollHeight}})()`)
+const layout = () => js(`(()=>{const bad=[];for(const b of document.querySelectorAll('button')){if(getComputedStyle(b).visibility==='hidden')continue;const r=b.getBoundingClientRect();if(!b.closest('.pictures')&&(r.left<0||r.top<0||r.right>innerWidth+.5||r.bottom>innerHeight+.5))bad.push('밖:'+b.ariaLabel);if(b.offsetWidth<64||b.offsetHeight<64)bad.push('작음:'+b.ariaLabel+b.offsetWidth+'x'+b.offsetHeight)}const cards=[...document.querySelectorAll('.card')].map(c=>c.getBoundingClientRect());cards.forEach((a,i)=>cards.slice(i+1).forEach(b=>{if(a.left<b.right-1&&b.left<a.right-1&&a.top<b.bottom-1&&b.top<a.bottom-1)bad.push('겹침')}));const p=document.querySelector('.paper');return {bad,paper:p&&p.clientWidth,win:[innerWidth,innerHeight],scroll:document.documentElement.scrollHeight}})()`)
 const results = []
 const check = (name, ok, extra = '') => { results.push(ok); console.log(ok ? '통과' : '실패', name, extra) }
 try {
@@ -40,35 +40,35 @@ try {
   await size(640, 360); await sleep(300); await shot('2-picker-land'); l = await layout(); check('고르기 배치 가로', !l.bad.length, JSON.stringify(l))
   await size(360, 640); await sleep(200)
   const data = await js(`import('/src/pictures/index.ts').then(m=>m.pictures.map(p=>({id:p.id,paths:m.strokePaths(p).map(s=>s.filter((_,i)=>i%6===0||i===s.length-1))})))`)
-  const bird = data[0].paths
-  await tap('[data-pick=bird]'); await sleep(200); await shot('3-guided-start')
+  const lion = data.find((p) => p.id === 'lion').paths
+  await tap('[data-pick=lion]'); await sleep(500); await shot('3-guided-start')
   check('따라 그릴 때 색 숨김', await js(`getComputedStyle(document.querySelector('.colors')).visibility==='hidden'`))
-  await drag(bird[0].slice(0, Math.floor(bird[0].length / 2))); await shot('4-half')
-  await drag(bird[0].slice(Math.floor(bird[0].length / 2) - 1))
-  for (const p of bird.slice(1)) await drag(p.map(([x, y]) => [x + 25, y - 20]))
+  await drag(lion[0].slice(0, Math.floor(lion[0].length / 2))); await shot('4-half')
+  await drag(lion[0].slice(Math.floor(lion[0].length / 2) - 1))
+  for (const p of lion.slice(1)) await drag(p.map(([x, y]) => [x + 25, y - 20]))
   await sleep(300); await shot('5-celebrate')
   await sleep(1300)
   check('다 그리면 색 나타남', await js(`getComputedStyle(document.querySelector('.colors')).visibility==='visible'`))
   l = await layout(); check('그리기 배치 세로', !l.bad.length, JSON.stringify(l))
   await tap('[data-color="#1E88E5"]')
-  await drag([[300, 720], [500, 750], [700, 750], [950, 750]])
-  check('몸통 색칠', (await pixel(500, 740)) === '30,136,229', await pixel(500, 740))
-  check('칸 밖으로 새지 않음', (await pixel(900, 750)) === '255,255,255')
-  await drag([[600, 480], [650, 420], [650, 300]])
+  await drag([[400, 300], [500, 300], [600, 300], [600, 60]])
+  check('얼굴 색칠', (await pixel(500, 300)) === '30,136,229', await pixel(500, 300))
+  check('칸 밖으로 새지 않음', (await pixel(600, 150)) === '255,255,255')
+  await drag([[400, 120], [450, 110], [500, 120]])
   await shot('6-colored')
   await size(640, 360); await sleep(400); await shot('7-landscape')
   l = await layout(); check('그리기 배치 가로', !l.bad.length, JSON.stringify(l))
-  check('회전 후 색 유지', (await pixel(500, 740)) === '30,136,229')
+  check('회전 후 색 유지', (await pixel(500, 300)) === '30,136,229')
   await size(360, 640); await sleep(300)
-  await tap('[data-eraser]'); await drag([[450, 740], [550, 740]])
-  check('지우개', (await pixel(500, 740)) === '255,255,255')
+  await tap('[data-eraser]'); await drag([[450, 300], [550, 300]])
+  check('지우개', (await pixel(500, 300)) === '255,255,255')
   await tap('[data-restart]'); check('짧게 눌러서는 안 지워짐', await js(`!document.querySelector('.draw').classList.contains('tracing')`))
   await tap('[data-home]'); await sleep(300); check('집 버튼', await js(`!!document.querySelector('.picker')`))
-  await tap('[data-pick=bird]'); await sleep(200); check('다시 들어오면 바로 색칠', await js(`!document.querySelector('.draw').classList.contains('tracing')`))
+  await tap('[data-pick=lion]'); await sleep(200); check('다시 들어오면 바로 색칠', await js(`!document.querySelector('.draw').classList.contains('tracing')`))
   const r = await center('[data-restart]'); await touch('touchStart', [r]); await sleep(1150); await touch('touchEnd', []); await sleep(200)
   check('길게 누르면 처음부터', await js(`document.querySelector('.draw').classList.contains('tracing')`))
   await js(`history.back()`); await sleep(300); check('뒤로 가기는 고르기로', await js(`!!document.querySelector('.picker')`))
-  for (const p of data.slice(1)) {
+  for (const p of data.filter((p) => p.id !== 'lion')) {
     await tap(`[data-pick=${p.id}]`); await sleep(100)
     for (const s of p.paths) await drag(s)
     await sleep(1500)
