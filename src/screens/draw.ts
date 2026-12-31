@@ -8,7 +8,7 @@ import { BLANK_ID, type Session } from '../session'
 import type { Mode } from '../settings'
 import type { Sound } from '../sound'
 import { onTap } from '../tap'
-import { advanceTrace, traceTolerance } from '../trace'
+import { advanceTrace, pathLength, traceGuide, traceTolerance } from '../trace'
 
 const SIZES: [BrushSize, number, string][] = [
   ['small', 7, '가늘게'],
@@ -120,19 +120,22 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
     if (done) return
 
     const path = strokes[stroke]
-    view.setLineDash([0.1, 24])
+    const guide = traceGuide(pathLength(path))
+    view.setLineDash([0.1, guide.dashGap])
     strokeLines([path.slice(index)], 12, '#5E8F96')
     view.setLineDash([])
     if (index > 0) strokeLines([path.slice(0, index + 1)], 14, INK)
     const pulse = calm ? 0.5 : (Math.sin(now / 200) + 1) / 2
-    view.fillStyle = '#43A047'
-    view.globalAlpha = 0.3
+    view.strokeStyle = '#43A047'
+    view.lineWidth = 4
+    view.globalAlpha = 0.55
     view.beginPath()
-    view.arc(path[index][0], path[index][1], 24 + pulse * 14, 0, Math.PI * 2)
-    view.fill()
+    view.arc(path[index][0], path[index][1], guide.dotRadius + 5 + pulse * 10, 0, Math.PI * 2)
+    view.stroke()
     view.globalAlpha = 1
+    view.fillStyle = '#43A047'
     view.beginPath()
-    view.arc(path[index][0], path[index][1], 18, 0, Math.PI * 2)
+    view.arc(path[index][0], path[index][1], guide.dotRadius, 0, Math.PI * 2)
     view.fill()
     if (!calm) requestRender()
   }

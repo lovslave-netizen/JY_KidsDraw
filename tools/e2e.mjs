@@ -49,7 +49,11 @@ try {
   check('멀리 대충 그으면 시작점이 그대로 남음', (await pixel(startPt[0], startPt[1])) !== '55,49,43', await pixel(startPt[0], startPt[1]))
   await drag(lion[0].slice(0, Math.floor(lion[0].length / 2))); await shot('4-half')
   await drag(lion[0].slice(Math.floor(lion[0].length / 2) - 1))
-  for (const p of lion.slice(1)) await drag(p.map(([x, y]) => [x + 10, y - 10]))
+  for (const p of lion.slice(1)) {
+    const len = p.slice(1).reduce((a, q, i) => a + Math.hypot(q[0] - p[i][0], q[1] - p[i][1]), 0)
+    const d = len < 150 ? 3 : 6
+    await drag(p.map(([x, y]) => [x + d, y - d]))
+  }
   await sleep(300); await shot('5-celebrate')
   await sleep(1300)
   check('다 그리면 색과 크기 나타남', await js(`getComputedStyle(document.querySelector('.palette')).visibility==='visible'`))

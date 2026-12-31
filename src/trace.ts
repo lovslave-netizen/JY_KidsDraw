@@ -11,6 +11,18 @@ export function traceTolerance(viewportMin: number, paperSize: number): number {
   return Math.min(38, Math.max(28, raw))
 }
 
+/** 획 길이에 맞춰 점선 간격과 시작점 원 크기를 조절해 짧은 선이 가려지지 않게 한다. */
+export function traceGuide(length: number): { dotRadius: number; dashGap: number } {
+  return {
+    dotRadius: Math.min(16, Math.max(8, length * 0.25)),
+    dashGap: Math.min(24, Math.max(12, length / 3)),
+  }
+}
+
+export function pathLength(path: Point[]): number {
+  return remaining(path, 0)
+}
+
 /** 손가락이 from→to 로 움직였을 때의 진행. 허용 반경 안에서 손가락에 가장 가까운 앞쪽 점까지만 채운다. */
 export function advanceTrace(
   state: TraceState,
@@ -44,7 +56,7 @@ export function advanceTrace(
 
   if (index === state.index) return state
   const total = remaining(path, 0)
-  const finishMargin = Math.min(tolerance * 0.45, total * 0.45)
+  const finishMargin = Math.min(tolerance * 0.4, total * 0.2)
   if (remaining(path, index) > finishMargin) return { ...state, index }
   if (state.stroke + 1 < strokes.length) return { stroke: state.stroke + 1, index: 0, done: false }
   return { stroke: state.stroke, index: path.length - 1, done: true }

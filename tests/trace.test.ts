@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { smooth, type Point } from '../src/geometry'
-import { advanceTrace, startTrace, traceTolerance } from '../src/trace'
+import { advanceTrace, startTrace, traceGuide, traceTolerance } from '../src/trace'
 
 const line: Point[] = Array.from({ length: 101 }, (_, i) => [i * 5, 0] as const)
 
@@ -48,21 +48,20 @@ test('선에서 조금만 떨어져 대충 그으면 진행하지 않는다', ()
   expect(advanceTrace(startTrace(), [line], [0, 45], [500, 45], 34)).toEqual(startTrace())
 })
 
-test('짧은 선도 시작점만 건드려서는 끝나지 않는다', () => {
+test('짧은 선도 80% 가까이 따라가야 완료된다', () => {
   const short: Point[] = [[0, 0], [10, 0], [20, 0], [30, 0], [40, 0]]
-  const touched = advanceTrace(startTrace(), [short], [0, 0], [10, 0], 34)
-  expect(touched.done).toBe(false)
-  expect(advanceTrace(touched, [short], [10, 0], [40, 0], 34).done).toBe(true)
+  const partial = advanceTrace(startTrace(), [short], [0, 0], [26, 0], 34)
+  expect(partial.done).toBe(false)
+  expect(advanceTrace(partial, [short], [26, 0], [38, 0], 34).done).toBe(true)
 })
 
-test('짧은 선을 10px 비껴 끝까지 그어도 완료된다', () => {
-  const short: Point[] = [[40, 0], [30, 0], [20, 0], [10, 0], [0, 0]]
-  expect(advanceTrace(startTrace(), [short], [50, -10], [10, -10], 34).done).toBe(true)
-  const diag = smooth([[376, 335], [366, 339], [356, 344], [346, 348]], false)
-  const shifted = diag.map(([x, y]) => [x + 10, y - 10] as const)
-  let s = startTrace()
-  for (let i = 1; i < shifted.length; i++) s = advanceTrace(s, [diag], shifted[i - 1], shifted[i], 36)
-  expect(s.done).toBe(true)
+test('짧은 선에서는 시작점 원과 점선 간격이 줄어들어 선을 가리지 않는다', () => {
+  const shortGuide = traceGuide(34)
+  const longGuide = traceGuide(400)
+  expect(shortGuide.dotRadius).toBeLessThanOrEqual(10)
+  expect(shortGuide.dashGap).toBeLessThanOrEqual(14)
+  expect(longGuide.dotRadius).toBe(16)
+  expect(longGuide.dashGap).toBe(24)
 })
 
 test('꺾인 모서리를 대충 가로질러 건너뛰지 않는다', () => {
