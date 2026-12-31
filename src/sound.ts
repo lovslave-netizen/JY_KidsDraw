@@ -7,12 +7,24 @@ const NOTES: Record<SoundName, [number, number][]> = {
   done: [[523, 0], [659, 0.13], [784, 0.26], [1047, 0.39]],
 }
 
-/** 짧은 효과음. 소리에 문제가 있어도 그리기를 막지 않는다. */
+const defaultLoad = async (url: string): Promise<ArrayBuffer> => {
+  const res = await fetch(url)
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  return res.arrayBuffer()
+}
+
+/** 짧은 효과음과 미리 만든 음성 클립. 소리에 문제가 있어도 그리기를 막지 않는다. */
 export class Sound {
   enabled = true
   private audio: AudioContext | null = null
+  private buffers = new Map<string, Promise<AudioBuffer | null>>()
+  private activeVoice: AudioBufferSourceNode | null = null
+  private voiceToken = 0
 
-  constructor(private create: () => AudioContext = () => new AudioContext()) {}
+  constructor(
+    private create: () => AudioContext = () => new AudioContext(),
+    private load: (url: string) => Promise<ArrayBuffer> = defaultLoad,
+  ) {}
 
   /** 손이 닿을 때마다 부른다. 폰은 터치 뒤에만 소리를 허락하고, 다른 앱에 다녀오면 멈춘다. */
   unlock(): void {
@@ -32,6 +44,68 @@ export class Sound {
     } catch {
       // 소리만 나지 않는다
     }
+  }
+
+  stopClip(): void {
+    this.voiceToken++
+    if (!this.activeVoice) return
+    try {
+      this.activeVoice.stop()
+    } catch {
+      // 이미 멈춘 경우 무시
+    }
+    this.activeVoice = null
+  }
+
+  async playClip(url: string, opts?: { interrupt?: boolean }): Promise<void> {
+    if (!this.enabled) return
+    this.unlock()
+    const audio = this.audio
+    if (!audio) return
+    const interrupt = opts?.interrupt ?? false
+    const token = interrupt ? ++this.voiceToken : 0
+    if (interrupt) {
+      if (this.activeVoice) {
+        try {
+          this.activeVoice.stop()
+        } catch {
+          // 이미 멈춘 경우 무시
+        }
+        this.activeVoice = null
+      }
+    }
+
+    const buffer = await this.decode(audio, url)
+    if (!buffer || !this.enabled || this.audio !== audio) return
+    if (interrupt && token !== this.voiceToken) return
+
+    try {
+      const src = audio.createBufferSource()
+      src.buffer = buffer
+      src.connect(audio.destination)
+      if (interrupt) {
+        this.activeVoice = src
+        src.onended = () => {
+          if (this.activeVoice === src) this.activeVoice = null
+        }
+      }
+      src.start()
+    } catch {
+      // 소리만 나지 않는다
+    }
+  }
+
+  private decode(audio: AudioContext, url: string): Promise<AudioBuffer | null> {
+    const cached = this.buffers.get(url)
+    if (cached) return cached
+    const pending = this.load(url)
+      .then((buf) => audio.decodeAudioData(buf.slice(0)))
+      .catch(() => {
+        this.buffers.delete(url)
+        return null
+      })
+    this.buffers.set(url, pending)
+    return pending
   }
 
   private note(audio: AudioContext, frequency: number, at: number): void {
