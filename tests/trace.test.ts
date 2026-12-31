@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { smooth, type Point } from '../src/geometry'
-import { advanceTrace, startTrace } from '../src/trace'
+import { advanceTrace, startTrace, traceTolerance } from '../src/trace'
 
 const line: Point[] = Array.from({ length: 101 }, (_, i) => [i * 5, 0] as const)
 
@@ -42,4 +42,32 @@ test('한 획이 끝나면 다음 획의 처음에서 멈춘다', () => {
 test('다 끝난 뒤에는 바뀌지 않는다', () => {
   const done = advanceTrace(startTrace(), [line], [0, 0], [500, 0], 40)
   expect(advanceTrace(done, [line], [0, 0], [500, 0], 40)).toEqual(done)
+})
+
+test('선에서 조금만 떨어져 대충 그으면 진행하지 않는다', () => {
+  expect(advanceTrace(startTrace(), [line], [0, 45], [500, 45], 34)).toEqual(startTrace())
+})
+
+test('짧은 선도 시작점만 건드려서는 끝나지 않는다', () => {
+  const short: Point[] = [[0, 0], [10, 0], [20, 0], [30, 0], [40, 0]]
+  const touched = advanceTrace(startTrace(), [short], [0, 0], [10, 0], 34)
+  expect(touched.done).toBe(false)
+  expect(advanceTrace(touched, [short], [10, 0], [40, 0], 34).done).toBe(true)
+})
+
+test('꺾인 모서리를 대충 가로질러 건너뛰지 않는다', () => {
+  const corner: Point[] = [
+    ...Array.from({ length: 11 }, (_, i) => [i * 10, 0] as const),
+    ...Array.from({ length: 10 }, (_, i) => [100, (i + 1) * 10] as const),
+  ]
+  const cut = advanceTrace(startTrace(), [corner], [0, 0], [100, 100], 34)
+  expect(cut.done).toBe(false)
+  expect(cut.index).toBeLessThan(12)
+})
+
+test('화면 크기에 따른 허용 반경은 28~38 사이로 제한된다', () => {
+  expect(traceTolerance(360, 344)).toBeGreaterThanOrEqual(28)
+  expect(traceTolerance(360, 344)).toBeLessThanOrEqual(38)
+  expect(traceTolerance(1000, 300)).toBe(38)
+  expect(traceTolerance(200, 400)).toBe(28)
 })
