@@ -231,6 +231,25 @@ def order_strokes(paths, from_outside):
     return ordered
 
 
+def find_outline(dark):
+    """그림의 맨 바깥 윤곽선 1개를 선 중심에 맞춰 닫힌 경로로 뽑는다."""
+    white, _ = ndi.label(~dark)
+    silhouette = (white != white[0, 0]).astype(np.uint8)
+    inset = cv2.erode(silhouette, disk(LINE_WIDTH))
+    cnts, _ = cv2.findContours(inset, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    if not cnts:
+        cnts, _ = cv2.findContours(silhouette, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    biggest = max(cnts, key=lambda c: cv2.arcLength(c, True))[:, 0, :].astype(float)
+    s = ndi.gaussian_filter1d(biggest, 4.0, axis=0, mode="wrap")
+    s = np.roll(s, -int(np.argmin(s[:, 1])), axis=0)
+    loop = np.vstack([s, s[0]])
+    walked = np.r_[0, np.cumsum(np.hypot(*np.diff(loop, axis=0).T))]
+    n = max(80, int(walked[-1] / 18))
+    at = np.linspace(0, walked[-1], n, endpoint=False)
+    pts = np.c_[np.interp(at, walked, loop[:, 0]), np.interp(at, walked, loop[:, 1])]
+    return {"closed": True, "points": np.round(pts).astype(int).tolist()}
+
+
 # ---------- 칸 ----------
 def find_regions(dark, eyes, ends):
     """선으로 둘러싸인 칸. 바깥은 0. 선 위의 화소는 가까운 칸에 나눠 준다."""
@@ -296,11 +315,7 @@ def build(pid, name, folder, debug):
                 v = q[0] - q[12]
                 ends.append((q[0], v / np.linalg.norm(v)))
     regions = find_regions(dark, eyes, ends)
-    from_outside = ndi.distance_transform_edt(regions > 0)
-
-    long_enough = [p for p in raw if length(p) >= MIN_STROKE]
-    chosen = order_strokes(long_enough, from_outside)
-    strokes = [tidy(p, keep_dir=(i > 0)) for i, p in enumerate(chosen)]
+    strokes = [find_outline(dark)]
     ids = [i for i in np.unique(regions) if i > 0]
     data = {"id": pid, "name": name, "strokes": strokes,
             "regions": [{"id": f"r{k}", "rings": rings_of(regions == i)} for k, i in enumerate(ids)]}
@@ -313,7 +328,7 @@ def build(pid, name, folder, debug):
     target = ROOT / "src/pictures/lines"
     target.mkdir(parents=True, exist_ok=True)
     cv2.imencode(".png", rgba, [cv2.IMWRITE_PNG_COMPRESSION, 9])[1].tofile(target / f"{pid}.png")
-    print(f"{pid:10} 원래 굵기 {width:4.1f}  획 {len(strokes)}/{len(raw)}  칸 {len(ids)}")
+    print(f"{pid:10} 원래 굵기 {width:4.1f}  윤곽선 점 {len(strokes[0]['points'])}개  칸 {len(ids)}")
 
     if debug:
         rng = np.random.default_rng(3)

@@ -1,77 +1,61 @@
 import { expect, test } from 'vitest'
-import { smooth, type Point } from '../src/geometry'
-import { advanceTrace, startTrace, traceGuide, traceTolerance } from '../src/trace'
+import type { Point } from '../src/geometry'
+import { advanceTrace, coveredRuns, startTrace, traceProgress, traceTolerance } from '../src/trace'
 
-const line: Point[] = Array.from({ length: 101 }, (_, i) => [i * 5, 0] as const)
+// 둘레 400 (100x100 정사각형), 점 40개 (간격 10)
+const square: Point[] = [
+  ...Array.from({ length: 10 }, (_, i) => [i * 10, 0] as const),
+  ...Array.from({ length: 10 }, (_, i) => [100, i * 10] as const),
+  ...Array.from({ length: 10 }, (_, i) => [100 - i * 10, 100] as const),
+  ...Array.from({ length: 10 }, (_, i) => [0, 100 - i * 10] as const),
+]
 
-test('점선 근처를 지나면 그만큼 진행한다', () => {
-  const s = advanceTrace(startTrace(), [line], [0, 10], [100, 10], 40)
-  expect(s.index).toBeGreaterThanOrEqual(20)
+test('순서 없이 윤곽선의 아무 위치(중간)에서 시작해도 그 근처만 채워진다', () => {
+  const s = advanceTrace(startTrace(square.length), square, [100, 30], [100, 70], 15)
   expect(s.done).toBe(false)
+  expect(s.covered[15]).toBe(true) // [100, 50] 채워짐
+  expect(s.covered[0]).toBe(false) // [0, 0] 안 채워짐
+  expect(s.covered[35]).toBe(false) // [0, 50] 안 채워짐
 })
 
-test('점선에서 멀면 진행하지 않는다', () => {
-  expect(advanceTrace(startTrace(), [line], [0, 300], [500, 300], 40)).toEqual(startTrace())
+test('윤곽선에서 멀리 대충 그으면 아무 곳도 채워지지 않는다', () => {
+  const s0 = startTrace(square.length)
+  expect(advanceTrace(s0, square, [50, 50], [50, 50], 15)).toBe(s0)
+  expect(advanceTrace(s0, square, [200, 0], [200, 100], 34)).toBe(s0)
 })
 
-test('중간부터는 시작할 수 없다', () => {
-  expect(advanceTrace(startTrace(), [line], [300, 0], [500, 0], 40)).toEqual(startTrace())
+test('전체의 90% 이상 채워지면 완성되고, 그 전에는 미완성이다', () => {
+  const line: Point[] = Array.from({ length: 100 }, (_, i) => [i * 10, 0] as const)
+  const almost = advanceTrace(startTrace(line.length), line, [0, 0], [830, 0], 15)
+  expect(traceProgress(almost)).toBeLessThan(0.9)
+  expect(almost.done).toBe(false)
+
+  const done = advanceTrace(almost, line, [830, 0], [910, 0], 15)
+  expect(done.done).toBe(true)
+  expect(done.covered.every(Boolean)).toBe(true)
 })
 
-test('한 번에 빠르게 그어도 끊기지 않는다', () => {
-  expect(advanceTrace(startTrace(), [line], [0, 0], [500, 0], 40).done).toBe(true)
-})
-
-test('손을 뗐다가 이어 그릴 수 있다', () => {
-  const half = advanceTrace(startTrace(), [line], [0, 0], [250, 0], 40)
-  expect(half.done).toBe(false)
-  expect(advanceTrace(half, [line], [250, 0], [500, 0], 40).done).toBe(true)
-})
-
-test('닫힌 선에서 끝으로 건너뛰지 않는다', () => {
-  const ring = smooth([[500, 100], [900, 500], [500, 900], [100, 500]], true)
-  const s = advanceTrace(startTrace(), [ring], [500, 100], [490, 100], 80)
+test('손을 뗐다가 다른 쪽부터 이어 그려도 누적되어 완성된다', () => {
+  let s = startTrace(square.length)
+  s = advanceTrace(s, square, [100, 0], [100, 100], 15)
+  s = advanceTrace(s, square, [0, 100], [0, 0], 15)
+  s = advanceTrace(s, square, [0, 0], [100, 0], 15)
   expect(s.done).toBe(false)
-  expect(s.index).toBeLessThan(ring.length / 4)
+  s = advanceTrace(s, square, [100, 100], [20, 100], 15)
+  expect(s.done).toBe(true)
 })
 
-test('한 획이 끝나면 다음 획의 처음에서 멈춘다', () => {
-  expect(advanceTrace(startTrace(), [line, line], [0, 0], [500, 0], 40)).toEqual({ stroke: 1, index: 0, done: false })
+test('다 끝난 뒤에는 더 바뀌지 않는다', () => {
+  const line: Point[] = Array.from({ length: 20 }, (_, i) => [i * 10, 0] as const)
+  const done = advanceTrace(startTrace(line.length), line, [0, 0], [190, 0], 15)
+  expect(done.done).toBe(true)
+  expect(advanceTrace(done, line, [0, 0], [50, 0], 15)).toBe(done)
 })
 
-test('다 끝난 뒤에는 바뀌지 않는다', () => {
-  const done = advanceTrace(startTrace(), [line], [0, 0], [500, 0], 40)
-  expect(advanceTrace(done, [line], [0, 0], [500, 0], 40)).toEqual(done)
-})
-
-test('선에서 조금만 떨어져 대충 그으면 진행하지 않는다', () => {
-  expect(advanceTrace(startTrace(), [line], [0, 45], [500, 45], 34)).toEqual(startTrace())
-})
-
-test('짧은 선도 80% 가까이 따라가야 완료된다', () => {
-  const short: Point[] = [[0, 0], [10, 0], [20, 0], [30, 0], [40, 0]]
-  const partial = advanceTrace(startTrace(), [short], [0, 0], [26, 0], 34)
-  expect(partial.done).toBe(false)
-  expect(advanceTrace(partial, [short], [26, 0], [38, 0], 34).done).toBe(true)
-})
-
-test('짧은 선에서는 시작점 원과 점선 간격이 줄어들어 선을 가리지 않는다', () => {
-  const shortGuide = traceGuide(34)
-  const longGuide = traceGuide(400)
-  expect(shortGuide.dotRadius).toBeLessThanOrEqual(10)
-  expect(shortGuide.dashGap).toBeLessThanOrEqual(14)
-  expect(longGuide.dotRadius).toBe(16)
-  expect(longGuide.dashGap).toBe(24)
-})
-
-test('꺾인 모서리를 대충 가로질러 건너뛰지 않는다', () => {
-  const corner: Point[] = [
-    ...Array.from({ length: 11 }, (_, i) => [i * 10, 0] as const),
-    ...Array.from({ length: 10 }, (_, i) => [100, (i + 1) * 10] as const),
-  ]
-  const cut = advanceTrace(startTrace(), [corner], [0, 0], [100, 100], 34)
-  expect(cut.done).toBe(false)
-  expect(cut.index).toBeLessThan(12)
+test('닫힌 윤곽선의 끝과 시작 경계를 가로지르는 구간이 끊기지 않고 하나의 선으로 묶인다', () => {
+  const covered = [true, true, false, false, true, true]
+  const runs = coveredRuns(covered, true)
+  expect(runs).toEqual([[4, 5, 0, 1]])
 })
 
 test('화면 크기에 따른 허용 반경은 28~38 사이로 제한된다', () => {

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { beginOp, BRUSH_WIDTHS, drawOp, type PaintOp, type Tool } from '../src/paint'
+import { beginOp, beginStamp, BRUSH_WIDTHS, drawOp, STAMP_SIZES, type PaintOp, type Tool } from '../src/paint'
 import { pictures, regionAt } from '../src/pictures'
 
 const dog = pictures[0]
@@ -7,14 +7,18 @@ const head = regionAt(dog, [480, 200])!.id
 const red: Tool = { kind: 'color', color: '#E53935' }
 const eraser: Tool = { kind: 'eraser' }
 
-/** 불린 순서와 그때의 합성 방식을 적어 두는 캔버스 대역. */
+/** 불린 순서와 그때의 합성 방식·색상을 적어 두는 캔버스 대역. */
 function recorder() {
   const calls: string[] = []
-  const ctx: Record<string, unknown> = { globalCompositeOperation: 'source-over' }
-  for (const name of ['save', 'restore', 'beginPath', 'closePath', 'moveTo', 'lineTo', 'rect', 'clip', 'arc', 'fill', 'stroke']) {
-    ctx[name] = (rule?: unknown) => calls.push(name === 'clip' ? `clip:${rule}` : name === 'stroke' || name === 'fill' ? `${name}:${ctx.globalCompositeOperation}` : name)
+  const strokes: string[] = []
+  const ctx: Record<string, unknown> = { globalCompositeOperation: 'source-over', strokeStyle: '', fillStyle: '' }
+  for (const name of ['save', 'restore', 'translate', 'scale', 'rotate', 'beginPath', 'closePath', 'moveTo', 'lineTo', 'quadraticCurveTo', 'bezierCurveTo', 'rect', 'clip', 'arc', 'fill', 'stroke']) {
+    ctx[name] = (rule?: unknown) => {
+      if (name === 'stroke') strokes.push(String(ctx.strokeStyle))
+      calls.push(name === 'clip' ? `clip:${rule}` : name === 'stroke' || name === 'fill' ? `${name}:${ctx.globalCompositeOperation}` : name)
+    }
   }
-  return { calls, ctx: ctx as unknown as CanvasRenderingContext2D }
+  return { calls, strokes, ctx: ctx as unknown as CanvasRenderingContext2D }
 }
 const count = (calls: string[], name: string) => calls.filter((c) => c === name).length
 
@@ -82,4 +86,24 @@ test('각 획은 그릴 당시의 굵기로 그려진다', () => {
   largeOp.points.push([50, 60])
   drawOp(ctx, largeOp, null)
   expect(ctx.lineWidth).toBe(BRUSH_WIDTHS.large.color)
+})
+
+test('무지개 크레용은 이동하면서 여러 색으로 이어 그려진다', () => {
+  const { strokes, ctx } = recorder()
+  const rainbow: Tool = { kind: 'rainbow' }
+  const op = beginOp(rainbow, [0, 0], null, 'medium')!
+  op.points.push([100, 0], [200, 0], [300, 0], [400, 0])
+  drawOp(ctx, op, null)
+  expect(new Set(strokes).size).toBeGreaterThanOrEqual(3)
+})
+
+test('도장 스티커는 크기에 맞춰 찍히고 source-over로 그려진다', () => {
+  const { calls, ctx } = recorder()
+  const small = beginStamp('star', [200, 300], 'small')
+  const large = beginStamp('heart', [500, 500], 'large')
+  expect(small.size).toBe(STAMP_SIZES.small)
+  expect(large.size).toBe(STAMP_SIZES.large)
+  expect(large.size).toBeGreaterThan(small.size)
+  drawOp(ctx, small, null)
+  expect(calls).toContain('fill:source-over')
 })

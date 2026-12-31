@@ -12,12 +12,13 @@ test('스케치 15개가 모두 있고 id 가 겹치지 않는다', () => {
   expect(new Set(pictures.map((p) => p.id)).size).toBe(15)
 })
 
-test.each(pictures)('$name: 선 그림과 모든 선, 칸이 있다', (p) => {
+test.each(pictures)('$name: 선 그림과 맨 바깥 윤곽선 1개, 칸이 있다', (p) => {
   expect(p.image).toContain(p.id)
-  expect(p.strokes.length).toBeGreaterThanOrEqual(12)
-  expect(p.strokes.length).toBeLessThanOrEqual(50)
+  expect(p.strokes.length).toBe(1)
+  expect(p.strokes[0].closed).toBe(true)
+  expect(p.strokes[0].points.length).toBeGreaterThanOrEqual(80)
   expect(p.regions.length).toBeGreaterThanOrEqual(3)
-  for (const path of strokePaths(p)) expect(lengthOf(path)).toBeGreaterThanOrEqual(24)
+  for (const path of strokePaths(p)) expect(lengthOf(path)).toBeGreaterThanOrEqual(1500)
   for (const r of p.regions) expect(r.rings.length).toBeGreaterThanOrEqual(1)
 })
 

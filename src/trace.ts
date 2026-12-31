@@ -1,9 +1,15 @@
-import { distance, type Point } from './geometry'
+import type { Point } from './geometry'
 
-/** stroke: 지금 그릴 획, index: 그 획에서 채워진 마지막 점. */
-export type TraceState = { stroke: number; index: number; done: boolean }
+export const COMPLETE_RATIO = 0.9
 
-export const startTrace = (): TraceState => ({ stroke: 0, index: 0, done: false })
+/** covered: 윤곽선 각 점이 채워졌는지, count: 채워진 점 수, done: 90% 이상 완성 여부. */
+export type TraceState = { covered: boolean[]; count: number; done: boolean }
+
+export const startTrace = (pointCount = 0): TraceState => ({
+  covered: Array<boolean>(pointCount).fill(false),
+  count: 0,
+  done: false,
+})
 
 /** 화면 짧은 변에 비례하되 종이 좌표 28~38 사이로 허용 반경을 제한한다. */
 export function traceTolerance(viewportMin: number, paperSize: number): number {
@@ -11,59 +17,74 @@ export function traceTolerance(viewportMin: number, paperSize: number): number {
   return Math.min(38, Math.max(28, raw))
 }
 
-/** 획 길이에 맞춰 점선 간격과 시작점 원 크기를 조절해 짧은 선이 가려지지 않게 한다. */
-export function traceGuide(length: number): { dotRadius: number; dashGap: number } {
-  return {
-    dotRadius: Math.min(16, Math.max(8, length * 0.25)),
-    dashGap: Math.min(24, Math.max(12, length / 3)),
-  }
+export function traceProgress(state: TraceState): number {
+  return state.covered.length ? state.count / state.covered.length : 1
 }
 
-export function pathLength(path: Point[]): number {
-  return remaining(path, 0)
-}
-
-/** 손가락이 from→to 로 움직였을 때의 진행. 허용 반경 안에서 손가락에 가장 가까운 앞쪽 점까지만 채운다. */
+/** 손가락이 from→to 로 지나간 선분 근처(tolerance 이내)의 윤곽선 점들을 순서 없이 채운다. */
 export function advanceTrace(
   state: TraceState,
-  strokes: Point[][],
+  outline: Point[],
   from: Point,
   to: Point,
   tolerance: number,
 ): TraceState {
-  if (state.done) return state
-  const path = strokes[state.stroke]
-  const steps = Math.max(1, Math.ceil(distance(from, to) / (tolerance / 4)))
-  let index = state.index
+  if (state.done || !outline.length) return state
+  const tolSq = tolerance * tolerance
+  let nextCovered: boolean[] | null = null
+  let count = state.count
 
-  for (let s = 0; s <= steps; s++) {
-    const t = s / steps
-    const finger: Point = [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t]
-    let ahead = 0
-    let best = index
-    let bestDist = Infinity
-    for (let i = index; i < path.length; i++) {
-      if (i > index) ahead += distance(path[i - 1], path[i])
-      if (ahead > tolerance * 1.1) break
-      const d = distance(path[i], finger)
-      if (d <= tolerance && d <= bestDist) {
-        best = i
-        bestDist = d
-      }
+  for (let i = 0; i < outline.length; i++) {
+    if (state.covered[i]) continue
+    if (distSqToSegment(outline[i], from, to) <= tolSq) {
+      if (!nextCovered) nextCovered = state.covered.slice()
+      nextCovered[i] = true
+      count++
     }
-    index = best
   }
 
-  if (index === state.index) return state
-  const total = remaining(path, 0)
-  const finishMargin = Math.min(tolerance * 0.4, total * 0.2)
-  if (remaining(path, index) > finishMargin) return { ...state, index }
-  if (state.stroke + 1 < strokes.length) return { stroke: state.stroke + 1, index: 0, done: false }
-  return { stroke: state.stroke, index: path.length - 1, done: true }
+  if (!nextCovered) return state
+  if (count / outline.length >= COMPLETE_RATIO) {
+    return { covered: Array<boolean>(outline.length).fill(true), count: outline.length, done: true }
+  }
+  return { covered: nextCovered, count, done: false }
 }
 
-function remaining(path: Point[], index: number): number {
-  let length = 0
-  for (let i = index + 1; i < path.length; i++) length += distance(path[i - 1], path[i])
-  return length
+/** 채워진 윤곽선 점들을 끊기지 않는 연속 인덱스 구간 목록으로 묶는다. */
+export function coveredRuns(covered: boolean[], closed: boolean): number[][] {
+  const n = covered.length
+  if (!n) return []
+  const runs: number[][] = []
+  let cur: number[] = []
+  for (let i = 0; i < n; i++) {
+    if (covered[i]) {
+      cur.push(i)
+    } else if (cur.length) {
+      runs.push(cur)
+      cur = []
+    }
+  }
+  if (cur.length) runs.push(cur)
+  if (closed && runs.length === 1 && runs[0].length === n) {
+    runs[0].push(0)
+  } else if (closed && runs.length > 1 && covered[0] && covered[n - 1]) {
+    const last = runs.pop()!
+    runs[0] = [...last, ...runs[0]]
+  }
+  return runs
+}
+
+function distSqToSegment(p: Point, a: Point, b: Point): number {
+  const dx = b[0] - a[0]
+  const dy = b[1] - a[1]
+  const lenSq = dx * dx + dy * dy
+  let t = 0
+  if (lenSq > 0) {
+    t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / lenSq
+    if (t < 0) t = 0
+    else if (t > 1) t = 1
+  }
+  const px = a[0] + t * dx - p[0]
+  const py = a[1] + t * dy - p[1]
+  return px * px + py * py
 }
