@@ -2,17 +2,22 @@ import type { Point } from './geometry'
 import { regionAt, type Picture } from './pictures'
 
 export type Tool = { kind: 'color'; color: string } | { kind: 'eraser' }
+export type BrushSize = 'small' | 'medium' | 'large'
 /** 손가락 한 번의 칠. regionId 가 있으면 그 칸 안에만 묻는다. */
-export type PaintOp = { tool: Tool; regionId: string | null; points: Point[] }
+export type PaintOp = { tool: Tool; regionId: string | null; width: number; points: Point[] }
 
-const COLOR_WIDTH = 60
-const ERASER_WIDTH = 90
+export const BRUSH_WIDTHS: Record<BrushSize, { color: number; eraser: number }> = {
+  small: { color: 22, eraser: 42 },
+  medium: { color: 48, eraser: 72 },
+  large: { color: 84, eraser: 110 },
+}
 
 /** clipTo 가 있으면 시작한 칸 안에만 칠한다. 칸 밖에서 시작하면 null. */
-export function beginOp(tool: Tool, at: Point, clipTo: Picture | null): PaintOp | null {
-  if (tool.kind === 'eraser' || !clipTo) return { tool, regionId: null, points: [at] }
+export function beginOp(tool: Tool, at: Point, clipTo: Picture | null, size: BrushSize = 'medium'): PaintOp | null {
+  const width = tool.kind === 'eraser' ? BRUSH_WIDTHS[size].eraser : BRUSH_WIDTHS[size].color
+  if (tool.kind === 'eraser' || !clipTo) return { tool, regionId: null, width, points: [at] }
   const region = regionAt(clipTo, at)
-  return region && { tool, regionId: region.id, points: [at] }
+  return region && { tool, regionId: region.id, width, points: [at] }
 }
 
 /** ctx 는 그림 좌표(0~1000)로 맞춰져 있어야 한다. fromIndex 부터의 새 점만 이어 그릴 수 있다. */
@@ -23,7 +28,7 @@ export function drawOp(ctx: CanvasRenderingContext2D, op: PaintOp, picture: Pict
   const erasing = op.tool.kind === 'eraser'
   ctx.globalCompositeOperation = erasing ? 'destination-out' : 'source-over'
   ctx.strokeStyle = ctx.fillStyle = op.tool.kind === 'color' ? op.tool.color : '#000'
-  ctx.lineWidth = erasing ? ERASER_WIDTH : COLOR_WIDTH
+  ctx.lineWidth = op.width
   ctx.lineCap = ctx.lineJoin = 'round'
 
   const points = op.points.slice(fromIndex)
