@@ -54,11 +54,11 @@ try {
   check('순서 없이 중간부터 그려도 채워짐', midCol[0] < 90 && midCol[1] < 90 && midCol[2] < 90, midCol.join())
   await shot('4-mid-traced')
 
-  // 나머지 윤곽선을 채워 90% 이상 완성
-  await drag([...lion.slice(0, mid + 2), ...lion.slice(mid + 20)])
+  // 나머지 윤곽선을 채워 95% 이상 완성
+  await drag([...lion.slice(0, mid + 2), ...lion.slice(mid + 20), lion[0]])
   await sleep(300); await shot('5-confetti')
   await sleep(1300)
-  check('90% 채우면 완성되어 팔레트 나타남', await js(`getComputedStyle(document.querySelector('.palette')).visibility==='visible'`))
+  check('95% 채우면 완성되어 팔레트 나타남', await js(`getComputedStyle(document.querySelector('.palette')).visibility==='visible'`))
   l = await layout(); check('그리기 배치 세로', !l.bad.length, JSON.stringify(l))
 
   // 자유 색칠 + 선 보호
@@ -96,17 +96,51 @@ try {
   // 지우개로 도장과 색 지우되 선은 남김
   await tap('[data-eraser]'); await drag([[450, 500], [550, 500]])
   check('지우개로 도장 지움', (await pixel(500, 500)) === '255,255,255', await pixel(500, 500))
-  await tap('[data-home]'); await sleep(600)
-  await tap('[data-pick=lion]'); await sleep(200)
-  check('다시 들어오면 초기화', await js(`document.querySelector('.draw').classList.contains('tracing')`))
+
+  // 사자 그림을 바깥까지 삐져나가며 95% 이상 칠해 최종 완성 검증
+  await tap('[data-size=large]')
+  await tap('.colors [data-color="#1E88E5"]')
+  for (let y = 40; y <= 960; y += 55) {
+    await drag([[30, y], [970, y]])
+    if (await js(`document.querySelector('.draw').classList.contains('finished')`)) break
+  }
+  await sleep(400); await shot('8-final-finished')
+  check('색칠 95% 도달 시 최종 완성 상태 진입', await js(`document.querySelector('.draw').classList.contains('finished')`))
+  check('완성 시 바깥 삐져나온 칠 제거', (await pixel(30, 40)) === '255,255,255', await pixel(30, 40))
+  check('완성 시 안쪽 칠은 그대로 유지', (await pixel(500, 500)) === '30,136,229', await pixel(500, 500))
+  l = await layout(); check('최종 완성 바 배치 세로', !l.bad.length, JSON.stringify(l))
+  await size(640, 360); await sleep(250); l = await layout(); check('최종 완성 바 배치 가로', !l.bad.length, JSON.stringify(l))
+  await size(360, 640); await sleep(250)
+  // 완성 상태에서 종이를 문질러도 바깥이 다시 칠해지지 않음
+  await drag([[20, 20], [80, 80]])
+  check('완성 후 종이 터치 잠금', (await pixel(30, 40)) === '255,255,255', await pixel(30, 40))
+  // 완성 화면의 새로하기 누르면 초기화되어 다시 따라 그리기 상태
+  await tap('.finish-bar [data-restart]'); await sleep(250)
+  check('완성 후 새로하기 초기화', await js(`!document.querySelector('.draw').classList.contains('finished') && document.querySelector('.draw').classList.contains('tracing')`))
+
   await tap('[data-home]'); await sleep(600)
 
-  // 새 그림 6종 포함 전체 21종 바깥 윤곽선 완성 확인
+  // 막 그리기 모드에서도 그림 95% 색칠 시 최종 완성 + 바깥 정리 동작 확인
+  await tap('[data-mode=free]'); await sleep(200)
+  await tap('[data-pick=apple]'); await sleep(300)
+  await tap('[data-size=large]')
+  await tap('.colors [data-color="#E53935"]')
+  for (let y = 40; y <= 960; y += 55) {
+    await drag([[30, y], [970, y]])
+    if (await js(`document.querySelector('.draw').classList.contains('finished')`)) break
+  }
+  await sleep(400); await shot('9-free-finished')
+  check('막 그리기 모드도 95% 색칠 시 최종 완성', await js(`document.querySelector('.draw').classList.contains('finished')`))
+  check('막 그리기 완성 시 바깥 삐져나온 칠 제거', (await pixel(30, 40)) === '255,255,255', await pixel(30, 40))
+  await tap('.finish-bar [data-home]'); await sleep(500)
+  await tap('[data-mode=guided]'); await sleep(200)
+
+  // 새 그림 6종 포함 전체 21종 바깥 윤곽선 95% 완성 확인
   for (const p of data.filter((p) => p.id !== 'lion')) {
     await tap(`[data-pick=${p.id}]`); await sleep(100)
     await drag([...p.outline, p.outline[0]])
     await sleep(1400)
-    check('바깥 윤곽선 90% 완성 ' + p.id, await js(`!document.querySelector('.draw').classList.contains('tracing')`))
+    check('바깥 윤곽선 95% 완성 ' + p.id, await js(`!document.querySelector('.draw').classList.contains('tracing')`))
     await tap('[data-home]'); await sleep(500)
   }
 

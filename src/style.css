@@ -220,6 +220,32 @@ button svg {
   visibility: hidden;
 }
 
+.finished .palette,
+.draw:not(.finished) .finish-bar {
+  display: none;
+}
+
+.finish-bar {
+  display: flex;
+  flex: none;
+  justify-content: center;
+  align-items: center;
+  gap: 20px;
+  padding: 6px 0;
+}
+
+.finish-btn {
+  width: 76px;
+  height: 76px;
+  padding: 12px;
+  background: var(--sun);
+  box-shadow: 0 0 0 3px var(--ink);
+}
+
+.finish-btn.saved {
+  background: #c8e6c9;
+}
+
 .ring {
   position: absolute;
   inset: 0;
@@ -289,6 +315,12 @@ button svg {
   .stamps {
     grid-template-columns: repeat(2, 64px);
     gap: 4px;
+  }
+
+  .finish-bar {
+    flex-direction: column;
+    gap: 14px;
+    padding: 0 6px;
   }
 }
 

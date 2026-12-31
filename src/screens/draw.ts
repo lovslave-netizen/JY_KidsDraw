@@ -1,6 +1,19 @@
+import { AUDIO_CLIP_URLS, type ColorVoiceId } from '../audio'
+import { PaintCoverage } from '../coverage'
+import { renderFinalCanvas, saveDrawingPng } from '../export'
 import type { Point } from '../geometry'
 import { brushSize, crayon, icons, rainbowCrayon, stampIcon } from '../icons'
-import { addPath, beginOp, beginStamp, drawOp, type BrushSize, type StrokeOp, type StrokeTool, type Tool } from '../paint'
+import {
+  addPath,
+  beginOp,
+  beginStamp,
+  drawOp,
+  trimOutsidePaint,
+  type BrushSize,
+  type StrokeOp,
+  type StrokeTool,
+  type Tool,
+} from '../paint'
 import { strokePaths, type Picture } from '../pictures'
 import { SinglePointer } from '../pointer'
 import { BLANK_ID, type Session } from '../session'
@@ -10,17 +23,17 @@ import { STAMPS, type StampId } from '../stamps'
 import { onTap } from '../tap'
 import { advanceTrace, coveredRuns, traceTolerance } from '../trace'
 
-const COLORS: [string, string][] = [
-  ['#E53935', '빨강'],
-  ['#FB8C00', '주황'],
-  ['#FDD835', '노랑'],
-  ['#43A047', '초록'],
-  ['#1E88E5', '파랑'],
-  ['#8E24AA', '보라'],
-  ['#F06292', '분홍'],
-  ['#6D4C41', '갈색'],
+const COLORS: [string, string, ColorVoiceId][] = [
+  ['#E53935', '빨강', 'red'],
+  ['#FB8C00', '주황', 'orange'],
+  ['#FDD835', '노랑', 'yellow'],
+  ['#43A047', '초록', 'green'],
+  ['#1E88E5', '파랑', 'blue'],
+  ['#8E24AA', '보라', 'purple'],
+  ['#F06292', '분홍', 'pink'],
+  ['#6D4C41', '갈색', 'brown'],
 ]
-const QUICK_COLORS: [string, string][] = [COLORS[0], COLORS[2], COLORS[3], COLORS[4]]
+const QUICK_COLORS: [string, string, ColorVoiceId][] = [COLORS[0], COLORS[2], COLORS[3], COLORS[4]]
 const SIZES: [BrushSize, number, string][] = [
   ['small', 7, '가늘게'],
   ['medium', 13, '보통'],
@@ -29,14 +42,16 @@ const SIZES: [BrushSize, number, string][] = [
 const CONFETTI_COLORS = ['#E53935', '#FB8C00', '#FDD835', '#43A047', '#1E88E5', '#8E24AA', '#F06292']
 const LAYER_SIZE = 1600
 const CELEBRATE_MS = 1200
+const FINAL_CELEBRATE_MS = 2000
+const SAVE_FEEDBACK_MS = 1400
 const INK = '#37312B'
 
 type Particle = { x: number; y: number; vx: number; vy: number; color: string; size: number; star: boolean; spin: number }
 type Deps = { picture: Picture | null; mode: Mode; session: Session; sound: Sound; onHome(): void }
 
-function makeConfetti(): Particle[] {
-  return Array.from({ length: 28 }, (_, i) => {
-    const angle = (i / 28) * Math.PI * 2 + (i % 3) * 0.12
+function makeConfetti(count = 28): Particle[] {
+  return Array.from({ length: count }, (_, i) => {
+    const angle = (i / count) * Math.PI * 2 + (i % 3) * 0.12
     const speed = 260 + (i % 5) * 95
     return {
       x: 500,
@@ -57,6 +72,7 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
   const sessionMode: Mode = guided ? 'guided' : 'free'
   const pictureId = picture?.id ?? BLANK_ID
   const outline: Point[] = picture ? (strokePaths(picture)[0] ?? []) : []
+  const coverage = new PaintCoverage(picture)
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
 
   const screen = document.createElement('main')
@@ -73,21 +89,27 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
         <button class="tool" data-eraser aria-label="지우개">${icons.eraser}</button>
       </div>
       <div class="colors">
-        ${COLORS.map(([c, name]) => `<button class="crayon" data-color="${c}" aria-label="${name}">${crayon(c)}</button>`).join('')}
-        <button class="crayon" data-rainbow aria-label="무지개">${rainbowCrayon()}</button>
+        ${COLORS.map(([c, name, voice]) => `<button class="crayon" data-color="${c}" data-voice="${voice}" aria-label="${name}">${crayon(c)}</button>`).join('')}
+        <button class="crayon" data-rainbow data-voice="rainbow" aria-label="무지개">${rainbowCrayon()}</button>
         <button class="tool stamp-toggle" data-stamp-mode aria-label="도장">${stampIcon('star')}</button>
       </div>
       <div class="stamps">
         ${STAMPS.map(([id, name]) => `<button class="tool stamp-btn" data-stamp="${id}" aria-label="${name} 도장">${stampIcon(id)}</button>`).join('')}
-        ${QUICK_COLORS.map(([c, name]) => `<button class="crayon" data-color="${c}" aria-label="${name}">${crayon(c)}</button>`).join('')}
-        <button class="crayon" data-rainbow aria-label="무지개">${rainbowCrayon()}</button>
+        ${QUICK_COLORS.map(([c, name, voice]) => `<button class="crayon" data-color="${c}" data-voice="${voice}" aria-label="${name}">${crayon(c)}</button>`).join('')}
+        <button class="crayon" data-rainbow data-voice="rainbow" aria-label="무지개">${rainbowCrayon()}</button>
       </div>
+    </div>
+    <div class="finish-bar">
+      <button class="tool finish-btn" data-save aria-label="이미지 저장">${icons.save}</button>
+      <button class="tool finish-btn" data-restart aria-label="새로하기">${icons.restart}</button>
+      <button class="tool finish-btn" data-home aria-label="그림 고르기">${icons.home}</button>
     </div>`
 
   const find = <T extends Element>(selector: string) => screen.querySelector<T>(selector)!
   const stage = find<HTMLElement>('.stage')
   const paper = find<HTMLCanvasElement>('.paper')
   const palette = find<HTMLElement>('.palette')
+  const saveBtn = find<HTMLButtonElement>('[data-save]')
   const view = paper.getContext('2d')!
   const layer = document.createElement('canvas')
   layer.width = layer.height = LAYER_SIZE
@@ -110,8 +132,11 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
   let op: StrokeOp | null = null
   let celebrating = false
   let celebrateAt = 0
+  let celebrateMs = CELEBRATE_MS
   let confetti: Particle[] = []
   let celebrateTimer: ReturnType<typeof setTimeout> | undefined
+  let saveTimer: ReturnType<typeof setTimeout> | undefined
+  let saving = false
   let frame = 0
 
   const tracing = () => guided && !drawing.trace.done
@@ -126,7 +151,7 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
   function drawConfetti(now: number): void {
     if (!celebrating || calm) return
     const t = Math.max(0, (now - celebrateAt) / 1000)
-    const alpha = Math.max(0, 1 - t / (CELEBRATE_MS / 1000))
+    const alpha = Math.max(0, 1 - t / (celebrateMs / 1000))
     view.save()
     view.globalAlpha = alpha
     for (const p of confetti) {
@@ -166,7 +191,11 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
     view.lineCap = view.lineJoin = 'round'
 
     if (!guided) {
-      drawSketch(0.25)
+      drawSketch(drawing.paintDone ? 1 : 0.25)
+      if (drawing.paintDone) {
+        drawConfetti(now)
+        if (celebrating && !calm) requestRender()
+      }
       return
     }
 
@@ -214,7 +243,8 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
   }
 
   function refreshButtons(): void {
-    screen.classList.toggle('tracing', tracing() || celebrating)
+    screen.classList.toggle('finished', drawing.paintDone)
+    screen.classList.toggle('tracing', !drawing.paintDone && (tracing() || celebrating))
     palette.classList.toggle('stamping', stamping)
     find('[data-eraser]').setAttribute('aria-pressed', String(tool.kind === 'eraser'))
     find('[data-stamp-mode]').setAttribute('aria-pressed', String(tool.kind === 'stamp'))
@@ -238,34 +268,54 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
     paper.classList.remove('bounce')
   }
 
-  function celebrate(): void {
+  function celebrate(final = false): void {
+    stopCelebrating()
     celebrating = true
     celebrateAt = performance.now()
-    confetti = makeConfetti()
+    celebrateMs = final ? FINAL_CELEBRATE_MS : CELEBRATE_MS
+    confetti = makeConfetti(final ? 42 : 28)
     paper.classList.add('bounce')
     sound.play('done')
+    if (final) void sound.playClip(AUDIO_CLIP_URLS.yay, { interrupt: false })
     requestRender()
     celebrateTimer = setTimeout(() => {
       stopCelebrating()
       refreshButtons()
       requestRender()
-    }, CELEBRATE_MS)
+    }, celebrateMs)
+  }
+
+  function finishPainting(): void {
+    if (drawing.paintDone || !picture) return
+    drawing.paintDone = true
+    op = null
+    trimOutsidePaint(paint, picture)
+    celebrate(true)
+    refreshButtons()
+    requestRender()
+  }
+
+  function checkPaintComplete(): void {
+    if (!drawing.paintDone && picture && coverage.done) finishPainting()
   }
 
   function trace(to: Point): void {
     const before = drawing.trace
     const tolerance = traceTolerance(Math.min(innerWidth, innerHeight), paper.clientWidth)
     drawing.trace = advanceTrace(before, outline, last, to, tolerance)
-    if (drawing.trace.done && !before.done) celebrate()
+    if (drawing.trace.done && !before.done) celebrate(false)
     if (drawing.trace !== before) refreshButtons()
   }
 
   function startPaint(at: Point): void {
+    if (drawing.paintDone) return
     if (tool.kind === 'stamp') {
       const st = beginStamp(tool.stamp, at, brush)
       drawing.ops.push(st)
       drawOp(paint, st, picture)
       sound.play('tap')
+      coverage.applyStamp(at, st.size)
+      checkPaintComplete()
       return
     }
     // 따라 그리기를 마친 뒤에도 칸 제한 없이 자유롭게 칠한다. 완성된 그림 선은 색칠 레이어 위에 그려져 덮이지 않는다.
@@ -273,6 +323,8 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
     if (!op) return
     drawing.ops.push(op)
     drawOp(paint, op, picture)
+    coverage.applySegment(at, at, op.width / 2, op.tool.kind === 'eraser')
+    checkPaintComplete()
   }
 
   const toPoint = (e: PointerEvent): Point => {
@@ -287,7 +339,7 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
     if (e.button !== 0 || !pointer.down(e.pointerId)) return
     paper.setPointerCapture(e.pointerId)
     last = toPoint(e)
-    if (celebrating) return
+    if (celebrating || drawing.paintDone) return
     if (tracing()) trace(last)
     else startPaint(last)
     requestRender()
@@ -295,12 +347,17 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
 
   paper.addEventListener('pointermove', (e) => {
     if (!pointer.move(e.pointerId)) return
+    if (drawing.paintDone) return
     const events = e.getCoalescedEvents?.() ?? []
     for (const one of events.length ? events : [e]) {
       const to = toPoint(one)
       if (op) {
+        const prev = op.points[op.points.length - 1]
         op.points.push(to)
         drawOp(paint, op, picture, op.points.length - 2)
+        coverage.applySegment(prev, to, op.width / 2, op.tool.kind === 'eraser')
+        checkPaintComplete()
+        if (drawing.paintDone) break
       } else if (tracing()) trace(to)
       else if (!celebrating && tool.kind !== 'stamp') startPaint(to) // 축하 중 대기 시작한 손가락도 바로 이어서 칠하게 한다
       last = to
@@ -322,9 +379,18 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
   }
   document.addEventListener('visibilitychange', onHidden)
 
+  function clearSaveFeedback(): void {
+    clearTimeout(saveTimer)
+    saveBtn.classList.remove('saved')
+    saveBtn.innerHTML = icons.save
+  }
+
   function resetDrawing(): void {
     stopCelebrating()
+    clearSaveFeedback()
+    sound.stopClip()
     op = null
+    coverage.reset()
     drawing = session.reset(pictureId, sessionMode, outline.length)
     if (tool.kind === 'eraser') tool = lastPaint
     paint.clearRect(0, 0, 1000, 1000)
@@ -332,9 +398,35 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
     requestRender()
   }
 
+  async function saveImage(): Promise<void> {
+    if (saving) return
+    saving = true
+    try {
+      const out = renderFinalCanvas(layer, sketch, LAYER_SIZE)
+      const ok = await saveDrawingPng(out, `kidsdraw-${pictureId}-${Date.now()}.png`)
+      out.width = out.height = 0
+      if (ok) {
+        saveBtn.classList.add('saved')
+        saveBtn.innerHTML = icons.check
+        clearTimeout(saveTimer)
+        saveTimer = setTimeout(clearSaveFeedback, SAVE_FEEDBACK_MS)
+      }
+    } finally {
+      saving = false
+    }
+  }
+
   onTap(screen, (button) => {
     if ('home' in button.dataset) return onHome()
     if ('restart' in button.dataset) return resetDrawing()
+    if ('save' in button.dataset) {
+      void saveImage()
+      return
+    }
+    if (button.dataset.voice) {
+      const id = button.dataset.voice as ColorVoiceId
+      void sound.playClip(AUDIO_CLIP_URLS[id], { interrupt: true })
+    }
     if ('eraser' in button.dataset) tool = { kind: 'eraser' }
     else if ('stampMode' in button.dataset) {
       stamping = true
@@ -361,7 +453,10 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
     requestRender()
   }
 
-  drawing.ops.forEach((o) => drawOp(paint, o, picture))
+  drawing.ops.forEach((o) => {
+    drawOp(paint, o, picture)
+    coverage.applyOp(o)
+  })
   refreshButtons()
   root.replaceChildren(screen)
   const observer = new ResizeObserver(fit)
@@ -373,6 +468,8 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
     document.removeEventListener('visibilitychange', onHidden)
     cancelAnimationFrame(frame)
     clearTimeout(celebrateTimer)
+    clearTimeout(saveTimer)
+    sound.stopClip()
     layer.width = layer.height = 0 // 아이폰은 캔버스 메모리를 늦게 돌려준다
     screen.remove()
   }

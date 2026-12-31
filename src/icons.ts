@@ -17,6 +17,10 @@ export const icons = {
   restart: svg('<path fill="#fff" d="M17 9h22l9 9v37H17z"/><path d="M39 9v9h9"/><path d="M41 38a9 9 0 1 1-3-7m1-6v7h-7"/>'),
   eraser: svg('<path fill="#F8BBD0" d="M36 10 54 28 34 48H20L10 38z"/><path fill="#fff" d="m22 24 18 18-6 6H20L10 38z"/><path d="M20 56h34"/>'),
   blank: svg('<path fill="#fff" d="M12 8h40v48H12z"/><path d="M20 40c5-16 9 6 13-5s7-4 11-9" stroke="#1E88E5" stroke-width="5"/>'),
+  save: svg(
+    '<rect x="10" y="10" width="44" height="44" rx="8" fill="#fff"/><path d="M32 18v19m-9-8 9 9 9-9" stroke="#1E88E5" stroke-width="5"/><path d="M18 46h28" stroke="#1E88E5" stroke-width="5"/>',
+  ),
+  check: svg('<circle cx="32" cy="32" r="22" fill="#43A047"/><path d="m21 33 8 8 15-16" stroke="#fff" stroke-width="6"/>'),
 }
 
 export const crayon = (color: string) =>
