@@ -6,7 +6,8 @@
 - 폰에서 시험: `npm run build` 후 `npx vite preview --host --port 5199`
 - 자동 테스트: `npm test` / 화면 흐름 점검(Edge 필요): `npx vite --port 5199` 를 켜고 `node tools/e2e.mjs <캡처 폴더>`
 - 그림 추가: `sketches/<분류>/<id>.png` 를 넣고 `tools/build_pictures.py` 의 `PICTURES` 와 `src/screens/picker.ts` 의 `TINTS` 에 추가한 뒤 `python -I -X utf8 tools/build_pictures.py <확인용 폴더>` 실행. `src/pictures/data.json`, `src/pictures/lines/`, `public/icon-*.png` 는 이 도구가 만드므로 직접 고치지 않는다.
-- 배포 방법: 아직 정하지 않음 (미니PC 또는 공개 웹 주소). 오프라인 실행과 홈 화면 앱은 https 주소에서만 된다.
+- 갤럭시 앱: `tools/build_apk.ps1` 이 웹 게임을 담은 APK 를 만들어 `W:\JYDashBoard\apk\JY_KidsDraw` 에 둔다 (껍데기는 `android/`, 서명 키는 `W:\JYDashBoard\signing\JY_KidsDraw.jks`). 설치는 `adb install -r`.
+- 아이폰용 웹 주소: 아직 정하지 않음 (미니PC 권함). 오프라인 실행과 홈 화면 앱은 https 주소에서만 된다.
 
 ## 지킬 것
 - 화면에 글자·점수·실패 표시를 넣지 않는다. 버튼은 64px 이상.
