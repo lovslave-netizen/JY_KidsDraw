@@ -1,19 +1,14 @@
 import type { Point } from '../geometry'
-import { brushSize, crayon, icons } from '../icons'
-import { addPath, beginOp, drawOp, type BrushSize, type PaintOp, type Tool } from '../paint'
+import { brushSize, crayon, icons, rainbowCrayon, stampIcon } from '../icons'
+import { addPath, beginOp, beginStamp, drawOp, type BrushSize, type StrokeOp, type StrokeTool, type Tool } from '../paint'
 import { strokePaths, type Picture } from '../pictures'
 import { SinglePointer } from '../pointer'
 import { BLANK_ID, type Session } from '../session'
 import type { Mode } from '../settings'
 import type { Sound } from '../sound'
+import { STAMPS, type StampId } from '../stamps'
 import { onTap } from '../tap'
-import { advanceTrace, pathLength, traceGuide, traceTolerance } from '../trace'
-
-const SIZES: [BrushSize, number, string][] = [
-  ['small', 7, '가늘게'],
-  ['medium', 13, '보통'],
-  ['large', 20, '굵게'],
-]
+import { advanceTrace, coveredRuns, traceTolerance } from '../trace'
 
 const COLORS: [string, string][] = [
   ['#E53935', '빨강'],
@@ -25,18 +20,43 @@ const COLORS: [string, string][] = [
   ['#F06292', '분홍'],
   ['#6D4C41', '갈색'],
 ]
+const QUICK_COLORS: [string, string][] = [COLORS[0], COLORS[2], COLORS[3], COLORS[4]]
+const SIZES: [BrushSize, number, string][] = [
+  ['small', 7, '가늘게'],
+  ['medium', 13, '보통'],
+  ['large', 20, '굵게'],
+]
+const CONFETTI_COLORS = ['#E53935', '#FB8C00', '#FDD835', '#43A047', '#1E88E5', '#8E24AA', '#F06292']
 const LAYER_SIZE = 1600
 const CELEBRATE_MS = 1200
 const INK = '#37312B'
 
+type Particle = { x: number; y: number; vx: number; vy: number; color: string; size: number; star: boolean; spin: number }
 type Deps = { picture: Picture | null; mode: Mode; session: Session; sound: Sound; onHome(): void }
+
+function makeConfetti(): Particle[] {
+  return Array.from({ length: 28 }, (_, i) => {
+    const angle = (i / 28) * Math.PI * 2 + (i % 3) * 0.12
+    const speed = 260 + (i % 5) * 95
+    return {
+      x: 500,
+      y: 480,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 180,
+      color: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+      size: 16 + (i % 3) * 7,
+      star: i % 2 === 0,
+      spin: (i % 2 ? 1 : -1) * (3 + (i % 4)),
+    }
+  })
+}
 
 /** picture 가 null 이면 빈 종이. */
 export function showDraw(root: HTMLElement, { picture, mode, session, sound, onHome }: Deps): () => void {
   const guided = mode === 'guided' && picture !== null
   const sessionMode: Mode = guided ? 'guided' : 'free'
   const pictureId = picture?.id ?? BLANK_ID
-  const strokes = picture ? strokePaths(picture) : []
+  const outline: Point[] = picture ? (strokePaths(picture)[0] ?? []) : []
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
 
   const screen = document.createElement('main')
@@ -54,11 +74,20 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
       </div>
       <div class="colors">
         ${COLORS.map(([c, name]) => `<button class="crayon" data-color="${c}" aria-label="${name}">${crayon(c)}</button>`).join('')}
+        <button class="crayon" data-rainbow aria-label="무지개">${rainbowCrayon()}</button>
+        <button class="tool stamp-toggle" data-stamp-mode aria-label="도장">${stampIcon('star')}</button>
+      </div>
+      <div class="stamps">
+        ${STAMPS.map(([id, name]) => `<button class="tool stamp-btn" data-stamp="${id}" aria-label="${name} 도장">${stampIcon(id)}</button>`).join('')}
+        ${QUICK_COLORS.map(([c, name]) => `<button class="crayon" data-color="${c}" aria-label="${name}">${crayon(c)}</button>`).join('')}
+        <button class="crayon" data-rainbow aria-label="무지개">${rainbowCrayon()}</button>
       </div>
     </div>`
+
   const find = <T extends Element>(selector: string) => screen.querySelector<T>(selector)!
   const stage = find<HTMLElement>('.stage')
   const paper = find<HTMLCanvasElement>('.paper')
+  const palette = find<HTMLElement>('.palette')
   const view = paper.getContext('2d')!
   const layer = document.createElement('canvas')
   layer.width = layer.height = LAYER_SIZE
@@ -70,32 +99,61 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
   if (picture) sketch.src = picture.image
 
   // 고르기 화면에서 그림을 다시 고르면 항상 깨끗하게 처음부터 시작한다.
-  let drawing = session.reset(pictureId, sessionMode)
-  let lastColor: Tool = { kind: 'color', color: COLORS[0][0] }
-  let tool: Tool = lastColor as Tool
+  let drawing = session.reset(pictureId, sessionMode, outline.length)
+  let lastPaint: StrokeTool = { kind: 'color', color: COLORS[0][0] }
+  let lastStamp: StampId = 'star'
+  let tool: Tool = lastPaint
+  let stamping = false
   let brush: BrushSize = 'medium'
   let pointer = new SinglePointer()
   let last: Point = [0, 0]
-  let op: PaintOp | null = null
+  let op: StrokeOp | null = null
   let celebrating = false
+  let celebrateAt = 0
+  let confetti: Particle[] = []
   let celebrateTimer: ReturnType<typeof setTimeout> | undefined
   let frame = 0
 
   const tracing = () => guided && !drawing.trace.done
-
-  function strokeLines(lines: Point[][], width: number, color: string): void {
-    view.lineWidth = width
-    view.strokeStyle = color
-    view.beginPath()
-    lines.forEach((points) => addPath(view, points))
-    view.stroke()
-  }
 
   function drawSketch(alpha: number): void {
     if (!sketch.naturalWidth) return
     view.globalAlpha = alpha
     view.drawImage(sketch, 0, 0, 1000, 1000)
     view.globalAlpha = 1
+  }
+
+  function drawConfetti(now: number): void {
+    if (!celebrating || calm) return
+    const t = Math.max(0, (now - celebrateAt) / 1000)
+    const alpha = Math.max(0, 1 - t / (CELEBRATE_MS / 1000))
+    view.save()
+    view.globalAlpha = alpha
+    for (const p of confetti) {
+      const x = p.x + p.vx * t
+      const y = p.y + p.vy * t + 420 * t * t
+      view.save()
+      view.translate(x, y)
+      view.rotate(p.spin * t)
+      view.fillStyle = p.color
+      if (p.star) {
+        view.beginPath()
+        for (let i = 0; i < 10; i++) {
+          const a = (i * Math.PI) / 5 - Math.PI / 2
+          const d = i % 2 === 0 ? p.size : p.size * 0.45
+          const px = Math.cos(a) * d
+          const py = Math.sin(a) * d
+          if (i === 0) view.moveTo(px, py)
+          else view.lineTo(px, py)
+        }
+        view.closePath()
+        view.fill()
+      } else {
+        view.fillRect(-p.size * 0.6, -p.size * 0.4, p.size * 1.2, p.size * 0.8)
+      }
+      view.restore()
+    }
+    view.restore()
   }
 
   function render(now: number): void {
@@ -112,30 +170,43 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
       return
     }
 
-    const { stroke, index, done } = drawing.trace
-    drawSketch(done ? 1 : 0.18)
-    strokeLines(strokes.slice(0, done ? strokes.length : stroke), 12, INK)
-    if (done) return
+    if (drawing.trace.done) {
+      drawSketch(1)
+      drawConfetti(now)
+      if (celebrating && !calm) requestRender()
+      return
+    }
 
-    const path = strokes[stroke]
-    const guide = traceGuide(pathLength(path))
-    view.setLineDash([0.1, guide.dashGap])
-    strokeLines([path.slice(index)], 12, '#5E8F96')
-    view.setLineDash([])
-    if (index > 0) strokeLines([path.slice(0, index + 1)], 14, INK)
-    const pulse = calm ? 0.5 : (Math.sin(now / 200) + 1) / 2
-    view.strokeStyle = '#43A047'
-    view.lineWidth = 4
-    view.globalAlpha = 0.55
-    view.beginPath()
-    view.arc(path[index][0], path[index][1], guide.dotRadius + 5 + pulse * 10, 0, Math.PI * 2)
-    view.stroke()
-    view.globalAlpha = 1
-    view.fillStyle = '#43A047'
-    view.beginPath()
-    view.arc(path[index][0], path[index][1], guide.dotRadius, 0, Math.PI * 2)
-    view.fill()
-    if (!calm) requestRender()
+    // 따라 그리기 단계: 안쪽 선은 아주 흐리게, 맨 바깥 윤곽선 전체를 연한 실선으로 한 번에 표시
+    drawSketch(0.14)
+    if (outline.length > 1) {
+      view.lineWidth = 14
+      view.strokeStyle = '#7FB6BC'
+      view.beginPath()
+      addPath(view, outline)
+      view.closePath()
+      view.stroke()
+
+      const runs = coveredRuns(drawing.trace.covered, true)
+      if (runs.length) {
+        view.lineWidth = 16
+        view.strokeStyle = INK
+        view.beginPath()
+        for (const run of runs) {
+          if (run.length === 1) {
+            const p = outline[run[0]]
+            view.moveTo(p[0], p[1])
+            view.lineTo(p[0] + 0.1, p[1])
+          } else {
+            addPath(
+              view,
+              run.map((idx) => outline[idx]),
+            )
+          }
+        }
+        view.stroke()
+      }
+    }
   }
 
   function requestRender(): void {
@@ -144,12 +215,20 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
 
   function refreshButtons(): void {
     screen.classList.toggle('tracing', tracing() || celebrating)
+    palette.classList.toggle('stamping', stamping)
     find('[data-eraser]').setAttribute('aria-pressed', String(tool.kind === 'eraser'))
+    find('[data-stamp-mode]').setAttribute('aria-pressed', String(tool.kind === 'stamp'))
     for (const b of screen.querySelectorAll<HTMLElement>('[data-size]')) {
       b.setAttribute('aria-pressed', String(brush === b.dataset.size))
     }
     for (const b of screen.querySelectorAll<HTMLElement>('[data-color]')) {
       b.setAttribute('aria-pressed', String(tool.kind === 'color' && tool.color === b.dataset.color))
+    }
+    for (const b of screen.querySelectorAll<HTMLElement>('[data-rainbow]')) {
+      b.setAttribute('aria-pressed', String(tool.kind === 'rainbow'))
+    }
+    for (const b of screen.querySelectorAll<HTMLElement>('[data-stamp]')) {
+      b.setAttribute('aria-pressed', String(tool.kind === 'stamp' && tool.stamp === b.dataset.stamp))
     }
   }
 
@@ -161,24 +240,34 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
 
   function celebrate(): void {
     celebrating = true
+    celebrateAt = performance.now()
+    confetti = makeConfetti()
     paper.classList.add('bounce')
     sound.play('done')
+    requestRender()
     celebrateTimer = setTimeout(() => {
       stopCelebrating()
       refreshButtons()
+      requestRender()
     }, CELEBRATE_MS)
   }
 
   function trace(to: Point): void {
     const before = drawing.trace
     const tolerance = traceTolerance(Math.min(innerWidth, innerHeight), paper.clientWidth)
-    drawing.trace = advanceTrace(before, strokes, last, to, tolerance)
-    if (drawing.trace.done) celebrate()
-    else if (drawing.trace.stroke > before.stroke) sound.play('stroke')
+    drawing.trace = advanceTrace(before, outline, last, to, tolerance)
+    if (drawing.trace.done && !before.done) celebrate()
     if (drawing.trace !== before) refreshButtons()
   }
 
   function startPaint(at: Point): void {
+    if (tool.kind === 'stamp') {
+      const st = beginStamp(tool.stamp, at, brush)
+      drawing.ops.push(st)
+      drawOp(paint, st, picture)
+      sound.play('tap')
+      return
+    }
     // 따라 그리기를 마친 뒤에도 칸 제한 없이 자유롭게 칠한다. 완성된 그림 선은 색칠 레이어 위에 그려져 덮이지 않는다.
     op = beginOp(tool, at, null, brush)
     if (!op) return
@@ -200,9 +289,7 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
     last = toPoint(e)
     if (celebrating) return
     if (tracing()) trace(last)
-    else {
-      startPaint(last)
-    }
+    else startPaint(last)
     requestRender()
   })
 
@@ -215,7 +302,7 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
         op.points.push(to)
         drawOp(paint, op, picture, op.points.length - 2)
       } else if (tracing()) trace(to)
-      else if (!celebrating) startPaint(to) // 축하 중이거나 칸 밖에서 댄 손가락도 이어서 칠하게 한다
+      else if (!celebrating && tool.kind !== 'stamp') startPaint(to) // 축하 중 대기 시작한 손가락도 바로 이어서 칠하게 한다
       last = to
     }
     requestRender()
@@ -238,8 +325,8 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
   function resetDrawing(): void {
     stopCelebrating()
     op = null
-    drawing = session.reset(pictureId, sessionMode)
-    if (tool.kind === 'eraser') tool = lastColor
+    drawing = session.reset(pictureId, sessionMode, outline.length)
+    if (tool.kind === 'eraser') tool = lastPaint
     paint.clearRect(0, 0, 1000, 1000)
     refreshButtons()
     requestRender()
@@ -249,8 +336,21 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
     if ('home' in button.dataset) return onHome()
     if ('restart' in button.dataset) return resetDrawing()
     if ('eraser' in button.dataset) tool = { kind: 'eraser' }
-    else if (button.dataset.size) brush = button.dataset.size as BrushSize
-    else if (button.dataset.color) tool = lastColor = { kind: 'color', color: button.dataset.color }
+    else if ('stampMode' in button.dataset) {
+      stamping = true
+      tool = { kind: 'stamp', stamp: lastStamp }
+    } else if (button.dataset.stamp) {
+      lastStamp = button.dataset.stamp as StampId
+      stamping = true
+      tool = { kind: 'stamp', stamp: lastStamp }
+    } else if ('rainbow' in button.dataset) {
+      stamping = false
+      tool = lastPaint = { kind: 'rainbow' }
+    } else if (button.dataset.size) brush = button.dataset.size as BrushSize
+    else if (button.dataset.color) {
+      stamping = false
+      tool = lastPaint = { kind: 'color', color: button.dataset.color }
+    }
     refreshButtons()
   })
 

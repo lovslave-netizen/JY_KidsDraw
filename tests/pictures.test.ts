@@ -5,11 +5,12 @@ import { pictures, regionAt, strokePaths } from '../src/pictures'
 const lengthOf = (path: Point[]) => path.slice(1).reduce((sum, p, i) => sum + distance(path[i], p), 0)
 const byId = (id: string) => pictures.find((p) => p.id === id)!
 
-test('스케치 15개가 모두 있고 id 가 겹치지 않는다', () => {
+test('스케치 21개가 모두 있고 id 가 겹치지 않는다', () => {
   expect(pictures.map((p) => p.name)).toEqual([
     '강아지', '고양이', '코끼리', '사자', '물고기', '고래', '꽃게', '상어', '거북이', '새', '병아리', '오리', '나비', '꿀벌', '무당벌레',
+    '자동차', '기차', '비행기', '공룡', '사과', '딸기',
   ])
-  expect(new Set(pictures.map((p) => p.id)).size).toBe(15)
+  expect(new Set(pictures.map((p) => p.id)).size).toBe(21)
 })
 
 test.each(pictures)('$name: 선 그림과 맨 바깥 윤곽선 1개, 칸이 있다', (p) => {

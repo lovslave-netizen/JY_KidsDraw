@@ -1,4 +1,5 @@
 import type { Picture } from './pictures'
+import type { StampId } from './stamps'
 
 const svg = (body: string) =>
   `<svg viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`
@@ -20,6 +21,21 @@ export const icons = {
 
 export const crayon = (color: string) =>
   `<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M25 6q7-6 14 0l5 15H20z" fill="${color}"/><path d="M16 21h32v43H16z" fill="${color}"/><path d="M16 29h32M16 36h32" stroke="#fff" stroke-opacity=".6" stroke-width="3"/></svg>`
+
+export const rainbowCrayon = () =>
+  `<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M25 6q7-6 14 0l5 15H20z" fill="#E53935"/><rect x="16" y="21" width="32" height="8" fill="#FB8C00"/><rect x="16" y="29" width="32" height="7" fill="#FDD835"/><rect x="16" y="36" width="32" height="7" fill="#43A047"/><rect x="16" y="43" width="32" height="8" fill="#1E88E5"/><rect x="16" y="51" width="32" height="13" fill="#8E24AA"/><path d="M16 29h32M16 36h32" stroke="#fff" stroke-opacity=".7" stroke-width="2.5"/></svg>`
+
+export const stampIcon = (id: StampId): string => {
+  if (id === 'star')
+    return svg('<path fill="#FDD835" d="m32 8 7 15 17 2-12 11 3 17-15-8-15 8 3-17L8 25l17-2z"/>')
+  if (id === 'heart')
+    return svg('<path fill="#F06292" d="M32 54C12 40 8 24 17 15c6-6 12-3 15 3 3-6 9-9 15-3 9 9 5 25-15 39z"/>')
+  if (id === 'flower')
+    return svg('<circle cx="32" cy="17" r="10" fill="#FF80AB"/><circle cx="46" cy="27" r="10" fill="#FF80AB"/><circle cx="41" cy="44" r="10" fill="#FF80AB"/><circle cx="23" cy="44" r="10" fill="#FF80AB"/><circle cx="18" cy="27" r="10" fill="#FF80AB"/><circle cx="32" cy="32" r="9" fill="#FDD835"/>')
+  if (id === 'sun')
+    return svg('<path stroke="#FB8C00" stroke-width="5" d="M32 6v8M32 50v8M6 32h8M50 32h8M14 14l6 6M44 44l6 6M50 14l-6 6M20 44l-6 6"/><circle cx="32" cy="32" r="13" fill="#FDD835"/>')
+  return svg('<path fill="#81D4FA" d="M18 48h28a12 12 0 0 0 2-24 15 15 0 0 0-29-2 11 11 0 0 0-1 26z"/>')
+}
 
 export const brushSize = (radius: number) =>
   `<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="${radius}" fill="currentColor"/></svg>`

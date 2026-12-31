@@ -7,9 +7,9 @@ const op: PaintOp = { tool: { kind: 'eraser' }, regionId: null, width: 72, point
 
 test('그리던 그림이 방식별로 따로 남는다', () => {
   const s = new Session()
-  s.get('bird', 'guided').ops.push(op)
-  s.get('bird', 'guided').trace = { stroke: 1, index: 7, done: false }
-  expect(s.get('bird', 'guided')).toEqual({ trace: { stroke: 1, index: 7, done: false }, ops: [op] })
+  s.get('bird', 'guided', 4).ops.push(op)
+  s.get('bird', 'guided', 4).trace = { covered: [true, true, false, false], count: 2, done: false }
+  expect(s.get('bird', 'guided', 4)).toEqual({ trace: { covered: [true, true, false, false], count: 2, done: false }, ops: [op] })
   expect(s.get('bird', 'free').ops).toEqual([])
 })
 

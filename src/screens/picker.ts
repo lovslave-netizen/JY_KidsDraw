@@ -20,6 +20,12 @@ const TINTS: Record<string, string> = {
   butterfly: '#E3BDF0',
   bee: '#FFDD5C',
   ladybug: '#FF9C94',
+  car: '#FFAB91',
+  train: '#90CAF9',
+  airplane: '#B3E5FC',
+  dino: '#A5D6A7',
+  apple: '#EF9A9A',
+  strawberry: '#F48FB1',
 }
 
 type Deps = { settings: Settings; onPick(id: string): void; onChange(s: Settings): void }

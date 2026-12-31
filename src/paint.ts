@@ -73,12 +73,18 @@ export function drawOp(ctx: CanvasRenderingContext2D, op: PaintOp, picture: Pict
       for (let i = Math.max(1, start + 1); i < pts.length; i++) {
         const a = pts[i - 1]
         const b = pts[i]
-        ctx.strokeStyle = rainbowAt(dist)
-        ctx.beginPath()
-        ctx.moveTo(a[0], a[1])
-        ctx.lineTo(b[0], b[1])
-        ctx.stroke()
-        dist += distance(a, b)
+        const seg = distance(a, b)
+        const steps = Math.max(1, Math.ceil(seg / 18))
+        for (let s = 0; s < steps; s++) {
+          const t0 = s / steps
+          const t1 = (s + 1) / steps
+          ctx.strokeStyle = rainbowAt(dist + seg * t0)
+          ctx.beginPath()
+          ctx.moveTo(a[0] + (b[0] - a[0]) * t0, a[1] + (b[1] - a[1]) * t0)
+          ctx.lineTo(a[0] + (b[0] - a[0]) * t1, a[1] + (b[1] - a[1]) * t1)
+          ctx.stroke()
+        }
+        dist += seg
       }
     }
     ctx.restore()

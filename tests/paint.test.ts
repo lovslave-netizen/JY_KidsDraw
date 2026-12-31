@@ -92,9 +92,9 @@ test('무지개 크레용은 이동하면서 여러 색으로 이어 그려진�
   const { strokes, ctx } = recorder()
   const rainbow: Tool = { kind: 'rainbow' }
   const op = beginOp(rainbow, [0, 0], null, 'medium')!
-  op.points.push([100, 0], [200, 0], [300, 0], [400, 0])
+  op.points.push([400, 0])
   drawOp(ctx, op, null)
-  expect(new Set(strokes).size).toBeGreaterThanOrEqual(3)
+  expect(new Set(strokes).size).toBeGreaterThanOrEqual(10)
 })
 
 test('도장 스티커는 크기에 맞춰 찍히고 source-over로 그려진다', () => {

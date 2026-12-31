@@ -10,12 +10,12 @@ export const BLANK_ID = 'blank'
 export class Session {
   private drawings = new Map<string, Drawing>()
 
-  get(pictureId: string, mode: Mode): Drawing {
-    return this.drawings.get(`${pictureId}/${mode}`) ?? this.reset(pictureId, mode)
+  get(pictureId: string, mode: Mode, pointCount = 0): Drawing {
+    return this.drawings.get(`${pictureId}/${mode}`) ?? this.reset(pictureId, mode, pointCount)
   }
 
-  reset(pictureId: string, mode: Mode): Drawing {
-    const fresh: Drawing = { trace: startTrace(), ops: [] }
+  reset(pictureId: string, mode: Mode, pointCount = 0): Drawing {
+    const fresh: Drawing = { trace: startTrace(pointCount), ops: [] }
     this.drawings.set(`${pictureId}/${mode}`, fresh)
     return fresh
   }

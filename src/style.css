@@ -69,7 +69,9 @@ button svg {
 }
 
 .tool[data-eraser][aria-pressed='true'],
-.tool[data-size][aria-pressed='true'] {
+.tool[data-size][aria-pressed='true'],
+.tool[data-stamp][aria-pressed='true'],
+.tool[data-stamp-mode][aria-pressed='true'] {
   background: var(--sun);
   box-shadow: 0 0 0 3px var(--ink);
 }
@@ -177,11 +179,20 @@ button svg {
   gap: 12px;
 }
 
-.colors {
+.colors,
+.stamps {
   display: grid;
   flex: none;
-  grid-template-columns: repeat(4, 64px);
-  gap: 4px 12px;
+  grid-template-columns: repeat(5, 64px);
+  gap: 4px 6px;
+}
+
+.palette.stamping .colors {
+  display: none;
+}
+
+.palette:not(.stamping) .stamps {
+  display: none;
 }
 
 .crayon {
@@ -274,7 +285,8 @@ button svg {
     gap: 4px;
   }
 
-  .colors {
+  .colors,
+  .stamps {
     grid-template-columns: repeat(2, 64px);
     gap: 4px;
   }

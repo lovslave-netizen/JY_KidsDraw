@@ -18,6 +18,9 @@ PICTURES = [
     ("fish", "물고기", "sea"), ("whale", "고래", "sea"), ("crab", "꽃게", "sea"), ("shark", "상어", "sea"), ("turtle", "거북이", "sea"),
     ("bird", "새", "birds"), ("chick", "병아리", "birds"), ("duck", "오리", "birds"),
     ("butterfly", "나비", "insects_etc"), ("bee", "꿀벌", "insects_etc"), ("ladybug", "무당벌레", "insects_etc"),
+    ("car", "자동차", "vehicles"), ("train", "기차", "vehicles"), ("airplane", "비행기", "vehicles"),
+    ("dino", "공룡", "dinos"),
+    ("apple", "사과", "fruits"), ("strawberry", "딸기", "fruits"),
 ]
 SIZE = 1000          # 게임 좌표
 MARGIN = 60
