@@ -1,0 +1,23 @@
+import { expect, test } from 'vitest'
+import type { PaintOp } from '../src/paint'
+import { Session } from '../src/session'
+import { startTrace } from '../src/trace'
+
+const op: PaintOp = { tool: { kind: 'eraser' }, regionId: null, points: [[1, 1]] }
+
+test('그리던 그림이 방식별로 따로 남는다', () => {
+  const s = new Session()
+  s.get('bird', 'guided').ops.push(op)
+  s.get('bird', 'guided').trace = { stroke: 1, index: 7, done: false }
+  expect(s.get('bird', 'guided')).toEqual({ trace: { stroke: 1, index: 7, done: false }, ops: [op] })
+  expect(s.get('bird', 'free').ops).toEqual([])
+})
+
+test('처음부터는 그 그림만 비운다', () => {
+  const s = new Session()
+  s.get('bird', 'free').ops.push(op)
+  s.get('dog', 'free').ops.push(op)
+  expect(s.reset('bird', 'free')).toEqual({ trace: startTrace(), ops: [] })
+  expect(s.get('bird', 'free').ops).toEqual([])
+  expect(s.get('dog', 'free').ops).toEqual([op])
+})
