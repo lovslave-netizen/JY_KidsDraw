@@ -1,4 +1,5 @@
 import './style.css'
+import { AUDIO_CLIP_URLS } from './audio'
 import { pictures } from './pictures'
 import { showDraw } from './screens/draw'
 import { showPicker } from './screens/picker'
@@ -51,8 +52,8 @@ addEventListener('popstate', (e) => show(e.state?.draw ?? null))
 history.replaceState(null, '')
 
 for (const type of ['pointerdown', 'pointerup', 'click']) document.addEventListener(type, () => sound.unlock(), true)
-onTap(document, () => {
-  sound.play('tap')
+onTap(document, (button) => {
+  if (!button.dataset.voice) sound.play('tap')
 })
 for (const type of ['contextmenu', 'gesturestart', 'dblclick']) document.addEventListener(type, (e) => e.preventDefault())
 
@@ -64,6 +65,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   navigator.serviceWorker.ready.then((ready) => {
     const linked = [...document.querySelectorAll<HTMLElement>('script[src], link[href]')]
     const files = linked.map((el) => (el as HTMLScriptElement).src || (el as HTMLLinkElement).href)
-    ready.active?.postMessage([...files, ...pictures.map((p) => new URL(p.image, location.href).href)])
+    const audioFiles = Object.values(AUDIO_CLIP_URLS).map((u) => new URL(u, location.href).href)
+    ready.active?.postMessage([...files, ...pictures.map((p) => new URL(p.image, location.href).href), ...audioFiles])
   })
 }

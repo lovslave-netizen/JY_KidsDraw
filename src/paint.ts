@@ -113,3 +113,20 @@ function clipToRegion(ctx: CanvasRenderingContext2D, picture: Picture, regionId:
 export function addPath(ctx: CanvasRenderingContext2D, points: Point[]): void {
   points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)))
 }
+
+/** 그림 안쪽(regions)의 칠만 남기고 바깥으로 삐져나온 칠을 한 번에 지운다. */
+export function trimOutsidePaint(ctx: CanvasRenderingContext2D, picture: Picture): void {
+  if (!picture.regions.length) return
+  ctx.save()
+  ctx.globalCompositeOperation = 'destination-in'
+  ctx.fillStyle = '#000'
+  ctx.beginPath()
+  for (const region of picture.regions) {
+    for (const ring of region.rings) {
+      addPath(ctx, ring)
+      ctx.closePath()
+    }
+  }
+  ctx.fill('evenodd')
+  ctx.restore()
+}

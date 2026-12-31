@@ -2,7 +2,7 @@ import type { PaintOp } from './paint'
 import type { Mode } from './settings'
 import { startTrace, type TraceState } from './trace'
 
-export type Drawing = { trace: TraceState; ops: PaintOp[] }
+export type Drawing = { trace: TraceState; ops: PaintOp[]; paintDone: boolean }
 
 export const BLANK_ID = 'blank'
 
@@ -15,7 +15,7 @@ export class Session {
   }
 
   reset(pictureId: string, mode: Mode, pointCount = 0): Drawing {
-    const fresh: Drawing = { trace: startTrace(pointCount), ops: [] }
+    const fresh: Drawing = { trace: startTrace(pointCount), ops: [], paintDone: false }
     this.drawings.set(`${pictureId}/${mode}`, fresh)
     return fresh
   }

@@ -1,8 +1,8 @@
 import type { Point } from './geometry'
 
-export const COMPLETE_RATIO = 0.9
+export const COMPLETE_RATIO = 0.95
 
-/** covered: 윤곽선 각 점이 채워졌는지, count: 채워진 점 수, done: 90% 이상 완성 여부. */
+/** covered: 윤곽선 각 점이 채워졌는지, count: 채워진 점 수, done: 95% 이상 완성 여부. */
 export type TraceState = { covered: boolean[]; count: number; done: boolean }
 
 export const startTrace = (pointCount = 0): TraceState => ({

@@ -1,13 +1,19 @@
 package com.jy.kidsdraw;
 
 import android.app.Activity;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.util.Base64;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -16,6 +22,7 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 
 /** 앱 안에 담긴 웹 게임(assets/www)을 보여 준다. 인터넷을 쓰지 않는다. */
 public class MainActivity extends Activity {
@@ -33,6 +40,7 @@ public class MainActivity extends Activity {
         settings.setDomStorageEnabled(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setTextZoom(100);
+        web.addJavascriptInterface(new SaveBridge(), "AndroidSave");
         web.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
@@ -77,6 +85,7 @@ public class MainActivity extends Activity {
             case "js": return "text/javascript";
             case "css": return "text/css";
             case "png": return "image/png";
+            case "mp3": return "audio/mpeg";
             default: return "application/json";
         }
     }
@@ -120,5 +129,52 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         web.destroy();
         super.onDestroy();
+    }
+
+    /** 완성된 그림 PNG 를 갤러리(Pictures/JY_KidsDraw)에 바로 저장한다. */
+    private final class SaveBridge {
+        @JavascriptInterface
+        public boolean savePng(String base64Png, String rawName) {
+            if (base64Png == null || base64Png.isEmpty()) return false;
+            String safeName = (rawName == null ? "kidsdraw.png" : rawName).replaceAll("[^a-zA-Z0-9._-]", "_");
+            if (!safeName.endsWith(".png")) safeName += ".png";
+            ContentResolver resolver = getContentResolver();
+            Uri uri = null;
+            try {
+                byte[] bytes = Base64.decode(base64Png, Base64.DEFAULT);
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.Images.Media.DISPLAY_NAME, safeName);
+                values.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    values.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/JY_KidsDraw");
+                    values.put(MediaStore.Images.Media.IS_PENDING, 1);
+                }
+                uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+                if (uri == null) return false;
+                try (OutputStream out = resolver.openOutputStream(uri)) {
+                    if (out == null) {
+                        resolver.delete(uri, null, null);
+                        return false;
+                    }
+                    out.write(bytes);
+                    out.flush();
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ContentValues done = new ContentValues();
+                    done.put(MediaStore.Images.Media.IS_PENDING, 0);
+                    resolver.update(uri, done, null, null);
+                }
+                return true;
+            } catch (Exception ignored) {
+                if (uri != null) {
+                    try {
+                        resolver.delete(uri, null, null);
+                    } catch (Exception ignored2) {
+                        // 정리 실패는 무시한다
+                    }
+                }
+                return false;
+            }
+        }
     }
 }
