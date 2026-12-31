@@ -1,4 +1,14 @@
 const SLOP = 24
+const QUIET_MS = 450
+
+let quietFrom = -Infinity
+
+/** 화면이 바뀐 직후의 누름을 잠깐 무시한다. 두 번 톡톡 누를 때 새 화면의 버튼까지 눌리지 않게 한다. */
+export function quietTaps(): void {
+  quietFrom = performance.now()
+}
+
+const tooSoon = (e: Event) => e.timeStamp > quietFrom && e.timeStamp < quietFrom + QUIET_MS
 
 /**
  * 버튼 누름을 받는다. 다른 손가락이 화면에 닿아 있으면 브라우저가 click 을 보내지 않으므로
@@ -10,7 +20,7 @@ export function onTap(root: HTMLElement | Document, handler: (button: HTMLButton
 
   root.addEventListener('pointerdown', (e) => {
     const button = buttonOf(e)
-    if (button && (e as PointerEvent).button === 0) pressed.set((e as PointerEvent).pointerId, button)
+    if (button && (e as PointerEvent).button === 0 && !tooSoon(e)) pressed.set((e as PointerEvent).pointerId, button)
   })
   root.addEventListener('pointercancel', (e) => void pressed.delete((e as PointerEvent).pointerId))
   root.addEventListener('pointerup', (e) => {

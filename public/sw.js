@@ -21,8 +21,18 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== self.location.origin) return
   const saved = (key) => caches.open(CACHE).then((c) => c.match(key, { ignoreVary: true }))
   if (e.request.mode === 'navigate') {
-    e.respondWith(fetch(e.request).catch(async () => (await saved(HOME)) ?? Response.error()))
+    e.respondWith(openPage(e.request, () => saved(HOME)))
   } else {
     e.respondWith(saved(e.request).then((hit) => hit ?? fetch(e.request)))
   }
 })
+
+/** 새 페이지를 먼저 찾되, 3초 안에 제대로 오지 않으면 저장본을 연다. */
+async function openPage(request, saved) {
+  const late = new AbortController()
+  const timer = setTimeout(() => late.abort(), 3000)
+  const fresh = await fetch(request.url, { signal: late.signal }).catch(() => null)
+  clearTimeout(timer)
+  if (fresh?.ok) return fresh
+  return (await saved()) ?? fresh ?? fetch(request)
+}

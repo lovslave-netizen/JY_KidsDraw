@@ -5,7 +5,7 @@ import { showPicker } from './screens/picker'
 import { BLANK_ID, Session } from './session'
 import { loadSettings, saveSettings } from './settings'
 import { Sound } from './sound'
-import { onTap } from './tap'
+import { onTap, quietTaps } from './tap'
 
 const root = document.getElementById('app')!
 const session = new Session()
@@ -16,13 +16,23 @@ let cleanup = () => {}
 
 function show(id: string | null): void {
   cleanup()
+  quietTaps()
+  // 두 손가락으로 한꺼번에 눌러도 화면은 한 번만 바뀐다.
+  let leaving = false
+  const leaveOnce = (go: () => void) => {
+    if (leaving) return
+    leaving = true
+    go()
+  }
   if (id === null) {
     cleanup = showPicker(root, {
       settings,
       onPick(picked) {
-        // 뒤로 가기가 앱을 닫지 않고 고르기 화면으로 오게 한다.
-        history.pushState({ draw: picked }, '')
-        show(picked)
+        leaveOnce(() => {
+          // 뒤로 가기가 앱을 닫지 않고 고르기 화면으로 오게 한다.
+          history.pushState({ draw: picked }, '')
+          show(picked)
+        })
       },
       onChange(next) {
         settings = next
@@ -34,7 +44,7 @@ function show(id: string | null): void {
     return
   }
   const picture = id === BLANK_ID ? null : pictures.find((p) => p.id === id) ?? null
-  cleanup = showDraw(root, { picture, mode: settings.mode, session, sound, onHome: () => history.back() })
+  cleanup = showDraw(root, { picture, mode: settings.mode, session, sound, onHome: () => leaveOnce(() => history.back()) })
 }
 
 addEventListener('popstate', (e) => show(e.state?.draw ?? null))

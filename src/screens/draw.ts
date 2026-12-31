@@ -62,7 +62,8 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
   if (picture) sketch.src = picture.image
 
   let drawing = session.get(pictureId, sessionMode)
-  let tool: Tool = { kind: 'color', color: COLORS[0][0] }
+  let lastColor: Tool = { kind: 'color', color: COLORS[0][0] }
+  let tool: Tool = lastColor as Tool
   let pointer = new SinglePointer()
   let last: Point = [0, 0]
   let op: PaintOp | null = null
@@ -161,6 +162,13 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
     if (drawing.trace !== before) refreshButtons()
   }
 
+  function startPaint(at: Point): void {
+    op = beginOp(tool, at, guided ? picture : null)
+    if (!op) return
+    drawing.ops.push(op)
+    drawOp(paint, op, picture)
+  }
+
   const toPoint = (e: PointerEvent): Point => {
     const box = stage.getBoundingClientRect()
     const size = paper.clientWidth
@@ -176,11 +184,7 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
     if (celebrating) return
     if (tracing()) trace(last)
     else {
-      op = beginOp(tool, last, guided ? picture : null)
-      if (op) {
-        drawing.ops.push(op)
-        drawOp(paint, op, picture)
-      }
+      startPaint(last)
     }
     requestRender()
   })
@@ -194,6 +198,7 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
         op.points.push(to)
         drawOp(paint, op, picture, op.points.length - 2)
       } else if (tracing()) trace(to)
+      else if (!celebrating) startPaint(to) // 축하 중이거나 칸 밖에서 댄 손가락도 이어서 칠하게 한다
       last = to
     }
     requestRender()
@@ -219,6 +224,7 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
     stopCelebrating()
     op = null
     drawing = session.reset(pictureId, sessionMode)
+    if (tool.kind === 'eraser') tool = lastColor
     paint.clearRect(0, 0, 1000, 1000)
     sound.play('tap')
     refreshButtons()
@@ -241,7 +247,7 @@ export function showDraw(root: HTMLElement, { picture, mode, session, sound, onH
   onTap(screen, (button) => {
     if ('home' in button.dataset) return onHome()
     if ('eraser' in button.dataset) tool = { kind: 'eraser' }
-    else if (button.dataset.color) tool = { kind: 'color', color: button.dataset.color }
+    else if (button.dataset.color) tool = lastColor = { kind: 'color', color: button.dataset.color }
     refreshButtons()
   })
 
